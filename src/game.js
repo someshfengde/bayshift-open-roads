@@ -28,8 +28,14 @@ try{
 }catch{}
 const weatherLight={value:1},wetness={value:.67},cloudsUniform={value:0},blueSky={value:0}
 const graphicTable=[[100,defaults.shadowSize,defaults.reflectionSize],[75,1024,0],[100,3072,1],[120,4096,2]]
-function renderScale(){return min(devicePixelRatio,mobile?(options.quality===3?1.65:1.4):1.6,(mobile?1680:2150)/max(innerWidth,mobile?innerHeight:0))*options.scalePct*.01}
+function renderScale(){
+ // Limit the initial pixel cost on high-density screens. Manual presets
+ // retain their native scale and the render slider still applies.
+ const budget=options.quality===0?Math.sqrt((mobile?1100000:1580000)/(innerWidth*innerHeight)):Infinity
+ return min(budget,devicePixelRatio,mobile?(options.quality===3?1.65:1.4):1.6,(mobile?1680:2150)/max(innerWidth,mobile?innerHeight:0))*options.scalePct*.01}
 function videoSettings(){
+ const samples=options.quality>=2?2:0
+ if(mainBuffer.samples!==samples){mainBuffer.dispose();mainBuffer.samples=samples}
  const mapSize=min(renderer.capabilities.maxTextureSize,options.shadowSize)
  if(sun.shadow.mapSize.x!==mapSize){
  sun.shadow.map?.dispose();sun.shadow.map=null
@@ -135,7 +141,7 @@ scene.add(sky);scene.fog=new T.FogExp2(0x9babb4,.00225)
 const rust=imageMap(4),stoneMap=imageMap(5)
 const rtOpt={type:T.HalfFloatType,minFilter:T.LinearMipmapLinearFilter,generateMipmaps:true}
 const mirrored=new T.WebGLRenderTarget(16,16,rtOpt),mirrorCam=cam.clone()
-const mainBuffer=new T.WebGLRenderTarget(16,16,{...rtOpt,samples:2,depthTexture:new T.DepthTexture(16,16,T.UnsignedIntType)})
+const mainBuffer=new T.WebGLRenderTarget(16,16,{...rtOpt,samples:options.quality>=2?2:0,depthTexture:new T.DepthTexture(16,16,T.UnsignedIntType)})
 const screenDim=new T.Vector2(),camDir=new V()
 const ground=[],blockers=[]
 let mirrorOn={value:0},gField={value:null}
@@ -329,17 +335,18 @@ const post=new T.ShaderMaterial({
  vec3 normal=normalize(cross(dx,dy));
  vec2 off=vec2(cos(jitter*6.283),sin(jitter*6.283));
  for(int i=0;i<9;i++){
+ if(quality<.5&&i>=5)break;
  off=mat2(-.737,-.676,.676,-.737)*off;
  vec3 d=at(vUv+off*pixel*(1.5+float(i)*clamp(35./depth,.75,5.)))-pt;
  ambient+=max(dot(normal,normalize(d))-.13,0.)/(1.+dot(d,d)*2.);
  }
  }
- rgb*=clamp(1.-ambient*.155,.46,1.);
+ rgb*=clamp(1.-ambient*(quality>.5?.155:.27),.46,1.);
  float mu=max(dot(ray,sunDir),0.);
  float span=min(depth,61.),scatter=0.;
  vec3 origin=(toLight*vec4(eye,1.)).xyz;
  vec3 slope=(toLight*vec4(ray,0.)).xyz;
- float steps=quality>.5?28.:13.;
+ float steps=quality>.5?24.:11.;
  for(float i=0.;i<28.;i+=1.){
  if(i>=steps)break;
  float t=(i+jitter)/steps;
@@ -361,11 +368,12 @@ const post=new T.ShaderMaterial({
    rgb+=vec3(1.,.7,.34)*(rays*.84+.16*exp(-r*9.));
  }
  for(float level=2.;level<8.;level++){
+ if(quality<.5&&level>=6.)break;
  vec2 u=pixel*exp2(level)*.52;
  vec3 v=textureLod(hdrTex,vUv+u,level).rgb+textureLod(hdrTex,vUv-u,level).rgb+textureLod(hdrTex,vUv+vec2(u.x,-u.y),level).rgb+textureLod(hdrTex,vUv+vec2(-u.x,u.y),level).rgb;
  bloom+=max(vec3(0.),min(vec3(9.),v*.25)-.48);
  }
- rgb+=bloom*.042;
+ rgb+=bloom*(quality>.5?.042:.062);
  rgb=mix(rgb,rgb*vec3(.78,.9,1.05)+vec3(.02,.027,.04),cloudsUniform);
  
  vec2 lens=(vUv-.5)*2.;rgb*=1.-.205*dot(lens,lens);
@@ -386,7 +394,10 @@ function draw(){
  let far=distanceOut(cam.position.x,cam.position.z)
  for(let [o,a,b,r] of localObjects)o.visible=abs(cam.position.x-a)<r&&abs(cam.position.z-b)<r
  scene.fog.density=mix(.00195,.00125,smooth(490,900,far))+[0,-.00018,.001,.0037,.013][options.weather]
- for(let [o,u,v,r] of periphery)o.visible=abs(cam.position.x-u)<r&&abs(cam.position.z-v)<r
+ for(let [o,u,v,r] of periphery){
+ if(o.material===landMat&&options.quality<2)r=min(r,900)
+ o.visible=abs(cam.position.x-u)<r&&abs(cam.position.z-v)<r
+ }
  
  renderer.getDrawingBufferSize(screenDim)
  const w=screenDim.x,h=screenDim.y
@@ -394,12 +405,20 @@ function draw(){
  mirrorCam.copy(cam);cam.getWorldDirection(camDir);camDir.y*=-1;mirrorCam.position.y*=-1;mirrorCam.lookAt(camDir.add(mirrorCam.position))
  renderer.shadowMap.autoUpdate=false
  if(far<700||abs(cam.position.z+100)<265){renderer.clippingPlanes=clip;ground.forEach(o=>o.visible=false)
+ const omitted=[]
+ if(options.quality<2){
+ for(let [o,u,v,r] of periphery)if(o.visible&&(o.userData.tier<2||o.userData.tier===4||o.material===landMat&&abs(u-cam.position.x)+abs(v-cam.position.z)>650)){
+ o.visible=false;omitted.push(o)
+ }
+ for(let {m,t} of pool)if(m.visible&&t.range>105**2){m.visible=false;omitted.push(m)}
+ }
  renderer.setRenderTarget(mirrored);renderer.render(scene,mirrorCam)
+ for(let o of omitted)o.visible=true
  renderer.clippingPlanes=[];ground.forEach(o=>o.visible=true)}
  renderer.shadowMap.autoUpdate=true
  renderer.setRenderTarget(mainBuffer);renderer.render(scene,cam)
  post.uniforms.shadowDepth.value=sun.shadow.map.depthTexture
- post.uniforms.quality.value=options.quality===1||res<.94?0:1
+ post.uniforms.quality.value=options.quality===1||options.quality===0&&(mobile||res<renderScale()*.98)?0:1
  renderer.setRenderTarget(null);renderer.render(quadScene,flatCamera)
 }
 const litWindow=texture(1024,512,(p,w,h)=>{
@@ -762,10 +781,10 @@ function detailTraffic(root,i,shell,scale,dispose){
 function animateTraffic(m,v,braking,dt,curve=0){
  let {trim,wheels,brake}=m.userData
  let depth=cam.position.distanceToSquared(m.position)
- trim.visible=depth<128**2
+ trim.visible=depth<82**2
  brake.emissiveIntensity=braking?5.8:1.12
  for(let w of wheels){
- w.visible=depth<156**2
+ w.visible=depth<132**2
  if(!w.visible)continue
  w.rotation.order='YXZ';w.rotation.x-=v*dt/max(.2,w.position.y)
  w.rotation.y=w.position.z<0?-curve:0
@@ -773,7 +792,7 @@ function animateTraffic(m,v,braking,dt,curve=0){
  }
 }
 // Local pedestrians follow the perimeter of continuous pavement.
-const walkers=new T.InstancedMesh(new T.SphereGeometry(1,10,8),new T.MeshStandardMaterial({roughness:.78}),4800)
+const walkers=new T.InstancedMesh(new T.SphereGeometry(1,7,5),new T.MeshStandardMaterial({roughness:.78}),4800)
 walkers.castShadow=walkers.receiveShadow=true;walkers.frustumCulled=false;walkers.count=0;scene.add(walkers)
 const crowd=[]
 function residents(){
@@ -789,7 +808,7 @@ function walk(){
  if(abs(p.a+50-cam.position.x)>148||abs(p.b+50-cam.position.z)>148)continue
  let path=p.path,span=path.length-1,q=(p.phase+max(0,time)*abs(p.pace)/3)%(2*span),pos=q>span?2*span-q:q
  let j=min(span-1,Math.floor(pos)),[u,v]=path[j],[cx,cz]=path[j+1],a=mix(u,cx,pos-j),b=mix(v,cz,pos-j)
- if((a-cam.position.x)**2+(b-cam.position.z)**2>98**2||n>4750)continue
+ if((a-cam.position.x)**2+(b-cam.position.z)**2>86**2||n>4750)continue
  let ang=Math.atan2(cx-u,cz-v)+(q>span?pi:0),s=sin(ang),c=cos(ang),f=p.scale,t=time*abs(p.pace)*4.65+p.phase,bob=.025*cos(2*t)
  function limb(color,l,h,d,w,r,z,rot=0){
  base.position.set(a+f*(c*l+s*d),.24+h*f,b+f*(-s*l+c*d))
@@ -815,9 +834,13 @@ function walk(){
  }
  }
  walkers.count=n;walkers.visible=n>0
- if(n){walkers.instanceMatrix.needsUpdate=walkers.instanceColor.needsUpdate=true}
+ if(n){
+ walkers.instanceMatrix.addUpdateRange(0,n*16);walkers.instanceColor.addUpdateRange(0,n*3)
+ walkers.instanceMatrix.needsUpdate=walkers.instanceColor.needsUpdate=true
+ }
 }
 
+const wheelCache=new Map(),wheelFinish=new T.MeshStandardMaterial({vertexColors:true,metalness:.51,roughness:.43})
 function vehicle(i,c,simple=false){
  if(simple&&i===0){i=2;c=factory[i]}
  let root=new T.Group(),wheels=[],wheelGroups={},dispose=[]
@@ -864,6 +887,21 @@ function vehicle(i,c,simple=false){
  for(let [cy,r,outer] of axles)for(let side of [-1,1]){
  let p=new T.Group();p.position.set(side*outer*scale[0],r*scale[1],-cy*scale[2]);root.add(p);wheels.push(p)
  let rad=r*scale[1],radius=Math.min(r*scale[2],rad)
+ if(simple){
+ // One mesh per rolling wheel, with painted alloy, rim and tire.
+ let key=i*2+(side>0?1:0)
+ if(!wheelCache.has(key)){
+ let parts=[]
+ for(let [size,length,offset,tint] of [[.94,.15,-.055,0x17181a],[.7,.04,.014,0x53555b],[.51,.03,.03,0x9c9fa6],[.21,.04,.04,0x34373e]]){
+ let g=new T.CylinderGeometry(radius*size,radius*size,length,20).rotateZ(pi/2).translate(offset*side,0,0)
+ let col=new T.Color(tint),rgb=new Float32Array(g.attributes.position.count*3)
+ for(let q=0;q<rgb.length;q+=3)col.toArray(rgb,q)
+ g.setAttribute('color',new T.BufferAttribute(rgb,3));parts.push(g)
+ }
+ wheelCache.set(key,mergeGeometries(parts))
+ }
+ add(wheelCache.get(key),wheelFinish,p);continue
+ }
  let cyl=(m,sz,length,x)=>{let g=new T.CylinderGeometry(sz,sz,length,44);dispose.push(g);let a=add(g,m,p);a.rotation.z=pi/2;a.position.x=x*side}
  cyl(rubber,radius*.931,.10,-.056);cyl(graphite,radius*.72,.04,-.02)
  cyl(polished,radius*.50,.008,.003)
@@ -2050,6 +2088,55 @@ function rubberFX(){
  smokeG.attributes.position.needsUpdate=true
 }
 
+// Keep movable objects and breakable meshes intact. Bin all fixed instances by
+// material, size and world cell so frustum tests can reject complete batches.
+function tileScenery(){
+ const dynamic=new Set([...sections.map(s=>s.mesh),...ground])
+ for(let c of cones)for(let [m] of c.parts)dynamic.add(m)
+ let bins=new Map(),old=new Set()
+ for(let obj of world.children){
+ if(!obj.isInstancedMesh||!obj.instanceColor||dynamic.has(obj))continue
+ old.add(obj)
+ let g=obj.geometry,m=obj.material,arr=obj.instanceMatrix.array
+ for(let i=0;i<obj.count;i++){
+ let j=i*16,a=arr[j+12],b=arr[j+14]
+ let span=max(hypot(arr[j],arr[j+1],arr[j+2]),hypot(arr[j+4],arr[j+5],arr[j+6]),hypot(arr[j+8],arr[j+9],arr[j+10]))
+ let grass=g===tuft||plants.slice(0,3).includes(g)
+ let tier=grass?0:g===cube&&span<4.5?1:g===cube&&span<14?2:3
+ if(firs.includes(g))tier=4
+ else if(g===outcrop||g===bark||g===foliage)tier=5
+ let width=[128,112,175,280,104,190][tier]
+ let id=[g.id,m.id,tier,Math.floor(a/width),Math.floor(b/width)].join('/')
+ let bin=bins.get(id)
+ if(!bin){bin={g,m,tier,items:[]};bins.set(id,bin)}
+ bin.items.push(obj,i)
+ }
+ }
+ for(let i=periphery.length-1;i>=0;i--)if(old.has(periphery[i][0]))periphery.splice(i,1)
+ world.children=world.children.filter(o=>!old.has(o))
+ for(let {g,m,tier,items} of bins.values()){
+ let mesh=new T.InstancedMesh(g,m,items.length/2)
+ mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(mesh.count*3),3)
+ for(let i=0;i<items.length;i+=2){
+ let src=items[i],k=items[i+1]
+ mesh.instanceMatrix.array.set(src.instanceMatrix.array.subarray(k*16,k*16+16),i*8)
+ mesh.instanceColor.array.set(src.instanceColor.array.subarray(k*3,k*3+3),i*1.5)
+ }
+ mesh.computeBoundingSphere()
+ let {center:p,radius:r}=mesh.boundingSphere
+ mesh.castShadow=tier!==0;mesh.receiveShadow=true
+ mesh.userData.tier=tier
+ world.add(mesh)
+ periphery.push([mesh,p.x,p.z,r+[85,145,325,720,155,420][tier]])
+ }
+ for(let o of old){o.parent=null;o.dispose()}
+ // These object transforms are stationary. Animated instances still update
+ // their own buffers when cones or rails move.
+ world.updateMatrixWorld(true)
+ world.matrixAutoUpdate=false
+ for(let o of world.children){o.matrixAutoUpdate=false;o.matrixWorldAutoUpdate=false}
+}
+
 function build(){
  restoreRails();cones.length=flying.length=0;routes=null;sections.length=0;fences.clear();plots.length=pedestrians.length=0;
  ground.length=blockers.length=0;
@@ -2107,10 +2194,14 @@ function build(){
  box(black,x,57,z,.64,4,.64);box(black,x+1.5*(1-k),55,z+1.5*k,3.4-2.8*k,.59,.6+2.8*k)
  }}
  railway();frontage();outskirts();sidewalks();districts();streetDetails();bake();scenery();streetLife();residents();alpinePass();seafront();vineyard();countryside();atlasDraw()
- localObjects=world.children.filter(o=>o.isInstancedMesh&&!periphery.some(t=>t[0]===o)||o.material===shop||masonry.includes(o.material)||facades.includes(o.material)||o.material===stoneMaterial).map(o=>{
- if(o.isInstancedMesh){o.computeBoundingSphere();let p=o.boundingSphere;return [o,p.center.x,p.center.z,(plants.slice(0,3).includes(o.geometry)||o.geometry===tuft?92:550)+p.radius]}
- return [o,o.position.x,o.position.z,715]
- })
+ tileScenery()
+ localObjects=[]
+ const tracked=new Set(periphery.map(p=>p[0]))
+ for(let o of world.children)if(!tracked.has(o)&&o.isInstancedMesh){
+ o.computeBoundingSphere()
+ let {center:c,radius}=o.boundingSphere
+ localObjects.push([o,c.x,c.z,420+radius])
+ }
  for(let [x,z] of ramps){box(0xf56525,x,1.09,z,7,.21,12.2,.18);for(let j=-4;j<=4;j+=3)box(white,x,1.24-j*.18,z+j,6,.07,.42,.18)}
  flush()
 }
@@ -2188,6 +2279,9 @@ function crashSound(kind,strength){
 function mixAudio(dt){
  if(!mixBus)return
  const b=mixBus,now=ctx.currentTime
+ const muted=!sound||state!=='play'||time<0
+ if(b.muted&&muted)return
+ b.muted=muted
  function tune(p,v,t=.052){p.setTargetAtTime(v,now,t)}
  tune(b.master,sound&&state==='play'&&time>=0?options.volume*.01:0,.021)
  tune(b.motor,options.motors*.01);tune(b.fx.gain,options.effectsVol*.01)
@@ -2774,6 +2868,12 @@ function advanceTraffic(dt){
  if(dt&&scanWait<=0){scanWait=.1;anticipate()}
  const rate=[.65,1,1.35][paceIndex]
  for(let t of traffic){
+ // Far cars keep moving along the same circuits. Stagger their work
+ // across physics ticks, well outside the pool and all contact checks.
+ const remote=abs(t.x-x)+abs(t.z-z)>520
+ t.elapsed=(t.elapsed||0)+dt
+ if(remote&&t.elapsed<.12+(t.id%17)*.005)continue
+ let elapsed=t.elapsed;t.elapsed=0
  let {size,next,route}=t
  let gap=next===t?size:(next.dist-t.dist+size)%size
  let close=abs(t.x-x)<170&&abs(t.z-z)<170
@@ -2783,13 +2883,12 @@ function advanceTraffic(dt){
  if(abs(u*cos(t.rot)+v*sin(t.rot))<2.4&&u*sin(t.rot)-v*cos(t.rot)>0)target=min(target,max(0,speed*cos(heading-t.rot))*.91+max(0,hypot(u,v)-6-t.v*.63))
  }
  t.braking=target<t.v-1||target<1
- t.v+=clamp(target-t.v,-dt*(gap<10||target<1||t.giveWay?18:8.5),dt*4.6)
- let delta=min(t.v*dt,max(0,gap-5.9))
+ t.v+=clamp(target-t.v,-elapsed*(gap<10||target<1||t.giveWay?18:8.5),elapsed*4.6)
+ let delta=min(t.v*elapsed,max(0,gap-5.9))
  t.dist=(t.dist+delta)%size
- if(dt&&abs(t.x-x)+abs(t.z-z)>520&&(t.skip=(t.skip||0)+dt)<.25)continue
- t.skip=0
- t.yield=(t.yield||0)*Math.exp(-dt*1.25)
- t.offset+=clamp(t.yield-t.offset,-dt*3.6,dt*3.6)
+
+ t.yield=(t.yield||0)*Math.exp(-elapsed*1.25)
+ t.offset+=clamp(t.yield-t.offset,-elapsed*3.6,elapsed*3.6)
  locate(t)
  }
 }
@@ -2908,6 +3007,7 @@ function navigate(full=false){
 }
 let launch=4
 function spawnAt(i){
+ mapTick=-10
  chase=arm=null;lastBlock=-10;rebound=0;contactUntil=-1;
  if(i===9){
  let l=roadNet[61],k=Math.floor(l.length*.646)
@@ -2930,18 +3030,24 @@ function selectPoint(i){launch=i;[...$('spawn').querySelectorAll('button')].forE
 selectPoint(4)
 
 const pen=$('map').getContext('2d')
+let mapTick=-10,prevTask=''
+function hudText(id,value){
+ let el=$(id),label=String(value)
+ if(el.textContent!==label)el.textContent=label
+}
 function hud(){
- navigate()
+ if(time<mapTick||time-mapTick>=.04||speed===0&&mapTick===time){navigate();mapTick=time}
  gate.visible=!!target;$('arrow').hidden=!target
  if(target){
  let [a,b]=target
  gate.position.set(a,elevation(a,b)+3,b);gate.rotation.y=Math.atan2(x-a,z-b)
  $('arrow').style.transform='rotate('+(Math.atan2(a-x,z-b)-heading)+'rad)'
  }
- $('driftRead').textContent=chain>3?'DRIFT   '+Math.floor(chain)+'   /   '+Math.round(abs(slip)*180/pi)+'°':''
- $('vel').textContent=Math.round(abs(speed)*3.6);$('boost').textContent=boost?'⚡ NITRO ACTIVE':speed<0?'REVERSE':mobile?'∞ NITRO':'SHIFT • ∞ NITRO'
- $('task').innerHTML='<small class=mint>'+['Free roam','Circuit race','Cab run','Stunt session','Drift park'][mode]+'</small><br>'+[city?'Crown Quay':'Sunset Bay',(cp+1)+' / '+course.length+'　 '+max(0,time).toFixed(1)+' s',(cp%2?'Drop off':'Pick up')+'　'+Math.ceil(180-time)+' s','Best '+Math.round(best)+' m　 '+Math.ceil(90-time)+' s',driftSum+' pts　'+Math.ceil(120-time)+' s'][mode]+(target?'　'+Math.round(hypot(target[0]-x,target[1]-z))+' m':'')
- $('message').textContent=time<0?Math.ceil(-time):mode===1&&time<.8?'GO!':time<until?notice:''
+ hudText('driftRead',chain>3?'DRIFT   '+Math.floor(chain)+'   /   '+Math.round(abs(slip)*180/pi)+'°':'')
+ hudText('vel',Math.round(abs(speed)*3.6));hudText('boost',boost?'⚡ NITRO ACTIVE':speed<0?'REVERSE':mobile?'∞ NITRO':'SHIFT • ∞ NITRO')
+ let taskHTML='<small class=mint>'+['Free roam','Circuit race','Cab run','Stunt session','Drift park'][mode]+'</small><br>'+[city?'Crown Quay':'Sunset Bay',(cp+1)+' / '+course.length+'　 '+max(0,time).toFixed(1)+' s',(cp%2?'Drop off':'Pick up')+'　'+Math.ceil(180-time)+' s','Best '+Math.round(best)+' m　 '+Math.ceil(90-time)+' s',driftSum+' pts　'+Math.ceil(120-time)+' s'][mode]+(target?'　'+Math.round(hypot(target[0]-x,target[1]-z))+' m':'')
+ if(taskHTML!==prevTask){$('task').innerHTML=taskHTML;prevTask=taskHTML}
+ hudText('message',time<0?Math.ceil(-time):mode===1&&time<.8?'GO!':time<until?notice:'')
 }
 const halo=texture(128,128,(p)=>{
  let g=p.createRadialGradient(64,64,0,64,64,64)
@@ -3005,9 +3111,9 @@ function frame(now){
  let dt=min(.1,(now-last)/1000);last=now;let stepTime=dt
  if((state==='done'||state==='pause'||state==='photo')&&renderer.getPixelRatio()!==res)renderer.setPixelRatio(res)
  if(state==='play'&&options.quality===0){
- slow=dt>.029?slow+1:max(0,slow-1);fast=dt<.018?fast+1:0
- if(slow>18&&res>renderScale()*.61){res=max(renderScale()*.6,res-.14);renderer.setPixelRatio(res);slow=0}
- if(fast>350&&res<renderScale()){res=min(renderScale(),res+.1);renderer.setPixelRatio(res);fast=0}
+ slow=dt>.021?slow+min(3,dt/.017):max(0,slow-.35);fast=dt<.018?fast+1:0
+ if(slow>16&&res>renderScale()*.61){res=max(renderScale()*.6,res*.83);renderer.setPixelRatio(res);slow=0}
+ if(fast>240&&res<renderScale()){res=min(renderScale(),res+.1);renderer.setPixelRatio(res);fast=0}
  }else if(state==='menu'&&res!==renderScale()){res=renderScale();renderer.setPixelRatio(res);slow=0}
  let l=fleet[idx][5],h=fleet[idx][6]
  if(state==='menu'){
@@ -3037,7 +3143,8 @@ function frame(now){
  }else arm=null
  let px=x-d*sin(look),pz=z+d*cos(look),cy=altitude(x,z)
  let incline=orientation(x,z,look)[0]
- cam.position.set(px,max(altitude(px,pz)+1.12,height+y+cy-d*Math.tan(incline)),pz);cam.lookAt(x+sin(look)*11,y+cy+h*.5+11*Math.tan(incline),z-cos(look)*11);cam.fov=(boost?78:66)+(mobile&&cam.aspect<1?10:0);hud()
+ cam.position.set(px,max(altitude(px,pz)+1.12,height+y+cy-d*Math.tan(incline)),pz);cam.lookAt(x+sin(look)*11,y+cy+h*.5+11*Math.tan(incline),z-cos(look)*11);let goal=(boost?78:66)+(mobile&&cam.aspect<1?10:0)
+ cam.fov=cam.fov<60?goal:mix(cam.fov,goal,1-Math.exp(-stepTime*9));hud()
  }
  lens.emissiveIntensity=keys.KeyS||keys.Space||held.brake||held.drift?2.8:.38;if(state==='photo')pose();streaks.visible=state!=='menu'
  rainFrame(now*.001);spray();rubberFX();impacts();if(state==="play")debrisStep(stepTime)
