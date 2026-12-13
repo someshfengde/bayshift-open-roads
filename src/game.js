@@ -2437,7 +2437,7 @@ function mixAudio(dt){
  tune(b.master,sound&&state==='play'&&time>=0?options.volume*.01:0,.021)
  tune(b.motor,options.motors*.01);tune(b.fx.gain,options.effectsVol*.01)
  if(state!=='play'||!sound)return
- let v=abs(speed),throttle=Number(!!(keys.KeyW||keys.ArrowUp||held.gas||held.nitro||held.drift||speed<0&&(keys.KeyS||keys.ArrowDown||held.brake)))
+ let v=abs(speed),throttle=Number(!!(pilot&&!pilot.braking&&speed>0||keys.KeyW||keys.ArrowUp||held.gas||held.nitro||held.drift||speed<0&&(keys.KeyS||keys.ArrowDown||held.brake)))
  let heavy=[14,16,17,18].includes(idx),sports=[0,2,19,20].includes(idx)
  let top=fleet[idx][2]/3.6,band=[0,.205,.325,.48,.65,.82,1,1.21,1.54]
  let gear=b.gear
@@ -2476,7 +2476,7 @@ function screen(s){
  trafficUI();if(s==='pause'){$('title').textContent='Paused';$('result').textContent=fleet[idx][0]}
 }
 function stop(t,r){screen('done');$('title').textContent=t;$('result').textContent=r}
-function clear(){chase=arm=null;lastBlock=-10;rebound=0;contactUntil=-1;lastImpact=-10;traffic.length=0;pool.forEach(t=>t.m.visible=false);drivers.forEach(d=>remove(d.m));drivers=[];gate.visible=false}
+function clear(){manual();chase=arm=null;lastBlock=-10;rebound=0;contactUntil=-1;lastImpact=-10;traffic.length=0;pool.forEach(t=>t.m.visible=false);drivers.forEach(d=>remove(d.m));drivers=[];gate.visible=false}
 let travel=0,spin=0,slip=0,loss=0,chain=0,driftSum=0,grace=0,prevSkid=null
 const wrap=a=>Math.atan2(sin(a),cos(a))
 function drivetrain(dt,gas,brake,hand,turn,paved){
@@ -2572,6 +2572,7 @@ function enableTouch(){
  b.onpointerdown=e=>{
  if(state!=='play'||e.button!==0)return
  e.preventDefault()
+ if(pilot)manual('Manual driving')
  b.setPointerCapture(e.pointerId)
  fingers.set(e.pointerId,{group:b.parentElement,name:b.dataset.pad})
  readPads()
@@ -2599,6 +2600,7 @@ function enableTouch(){
 // Vertical takeoff, altitude hold and precision landing. y remains terrain-relative.
 let flight='',cruise=0,wingSpan=0
 function stow(){
+ manual()
  if(flight)until=0
  flight='';wingSpan=0
  if(car?.userData.wings)for(let w of car.userData.wings)w.visible=false
@@ -2620,7 +2622,7 @@ function landingClear(){
 function toggleFlight(){
  if(idx!==22||state!=='play'||mode!==0)return
  if(!flight){
- flight='launch';cruise=145;resetSlide();air=vy=speed=rebound=0;chase=arm=null;say('Vertical takeoff')
+ manual();flight='launch';cruise=145;resetSlide();air=vy=speed=rebound=0;chase=arm=null;say('Vertical takeoff')
  }else if(flight==='landing'){
  flight='launch';cruise=max(y,60);say('Climbing')
  }else{
@@ -2667,7 +2669,7 @@ function flyStep(dt,brake){
 }
 
 function start(){
- stow()
+ stow();pilotUI()
  if(!ready)return
  clear();restoreRails();audio();screen('play');speed=heading=steer=y=vy=cp=best=air=finish=0;x=mode===3?103:mode===2?4:3;z=mode===3?270:60;boost=false;time=mode===1?-3:0;notice='';until=0
  course=mode===2?[[0,0],[-400,0],[-400,-300],[0,-300],[0,200],[300,200]]:[]
@@ -2696,6 +2698,14 @@ function reset(){
  }
 }
 onkeydown=e=>{
+ if(state==='play'&&mode===0&&!flight&&!$('settings').open&&!e.metaKey&&!e.ctrlKey&&!e.altKey){
+ let k=e.code
+ if(pilot&&['KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space','ShiftLeft','ShiftRight'].includes(k))manual('Manual driving')
+ if(k==='KeyB'){if(!e.repeat)togglePilot();return}
+ if(['Minus','Equal','NumpadAdd','NumpadSubtract'].includes(k)){
+ e.preventDefault();setCruise(k==='Minus'||k==='NumpadSubtract'?-10:10);return
+ }
+ }
  if(e.repeat)return
  let k=e.code
  if($('settings').open){if(k==='KeyM')toggle();if(k==='KeyH')setOption('weather',(options.weather+1)%weatherNames.length);if(k==='KeyO'){e.preventDefault();closeOptions()}return}
@@ -3049,7 +3059,11 @@ function populate(){
 let scanWait=0
 function anticipate(){
  const nearby=traffic.filter(t=>abs(t.x-x)<172&&abs(t.z-z)<172)
+ // Let cross traffic anticipate the player on the same basis as other traffic.
+ const player=pilot?{id:-1,x,z,rot:heading,v:speed}:null
+ if(player)nearby.push(player)
  for(let t of nearby){
+ if(t===player)continue
  t.cap=Infinity
  let path=t.route.path
  for(let k=0;k<32;k++){
@@ -3061,7 +3075,7 @@ function anticipate(){
  let dx=sin(t.rot),dz=-cos(t.rot)
  if(t.giveWay){
  let o=t.giveWay
- if(time>t.holdUntil||hypot(o.x-t.conflictX,o.z-t.conflictZ)>t.conflictRange+3)t.giveWay=null
+ if(o.id===-1&&!pilot||time>t.holdUntil||hypot(o.x-t.conflictX,o.z-t.conflictZ)>t.conflictRange+3)t.giveWay=null
  else t.cap=min(t.cap,max(0,(hypot(t.x-t.conflictX,t.z-t.conflictZ)-5.7)*.72))
  }
  for(let other of nearby){
@@ -3102,12 +3116,26 @@ function advanceTraffic(dt){
  let close=abs(t.x-x)<170&&abs(t.z-z)<170
  let target=min(route.path[t.j].limit*t.style*rate,close?(t.cap??Infinity):Infinity,max(0,next.v+(gap-6-t.v*.88)*1.1))
  if(close){
+ // Reserve room for the full vehicle before its centre reaches the lane.
+ if(pilot&&pilot.route===route){
+ let behind=(pilot.dist-t.dist+size)%size
+ if(behind<95)target=min(target,max(0,speed+(behind-fleet[idx][5]*.5-5-t.v*.95)*.78))
+ }
  let u=x-t.x,v=z-t.z
  if(abs(u*cos(t.rot)+v*sin(t.rot))<2.4&&u*sin(t.rot)-v*cos(t.rot)>0)target=min(target,max(0,speed*cos(heading-t.rot))*.91+max(0,hypot(u,v)-6-t.v*.63))
  }
  t.braking=target<t.v-1||target<1
  t.v+=clamp(target-t.v,-elapsed*(gap<10||target<1||t.giveWay?18:8.5),elapsed*4.6)
  let delta=min(t.v*elapsed,max(0,gap-5.9))
+ if(pilot&&close&&abs(t.x-x)<14&&abs(t.z-z)<14){
+ // Check swept clearance at the nose of traffic approaching a stopped player.
+ let u=x-t.x,v=z-t.z,fx=sin(t.rot),fz=-cos(t.rot)
+ let along=u*fx+v*fz,side=abs(u*fz-v*fx)
+ let margin=fleet[idx][5]*.5+(t.len??1.4)+(t.rad??1)+.75
+ if(along>0&&side<2.15+abs(sin(t.rot-heading))*(fleet[idx][5]*.5-1)&&along<margin+delta){
+ delta=min(delta,max(0,along-margin));t.v=delta/elapsed
+ }
+ }
  t.dist=(t.dist+delta)%size
 
  t.yield=(t.yield||0)*Math.exp(-elapsed*1.25)
@@ -3149,9 +3177,144 @@ function valid(a,b){
  return onTarmac(a,b)
 }
 function say(s){notice=s;until=time+1.6}
+// Free Roam lane follower. Reuse the same continuous road distances as NPCs.
+let pilot=null,setKph=90
+function setCruise(step){
+ const ceiling=min(180,fleet[idx][2])
+ setKph=clamp(setKph+step,20,ceiling)
+ hudText('setKph',setKph+' km/h')
+ $('slower').disabled=setKph===20
+ $('faster').disabled=setKph===ceiling
+}
+function pilotUI(){
+ $('autoDrive').hidden=mode!==0||!!flight
+ $('pilot').setAttribute('aria-pressed',String(!!pilot))
+ hudText('pilot',(mobile?'':'B  ')+(pilot?'Auto on':'Autopilot'))
+ setCruise(0)
+}
+function manual(msg){
+ if(!pilot)return
+ pilot=null;steer=0;travel=heading;pilotUI()
+ if(msg)say(msg)
+}
+function togglePilot(){
+ if(state!=='play'||mode!==0||flight)return
+ if(pilot){manual('Manual driving');return}
+ if(y>.25||speed< -1||speed>55){say('Slow down on a road');return}
+ routes??=makeRoutes()
+ let best=Infinity
+ for(let route of routes){
+ let {path,size}=route
+ for(let j=0;j<path.length;j++){
+ let a=path[j]
+ if(abs(a.x-x)>32||abs(a.z-z)>32||a.len<.001)continue
+ let b=path[(j+1)%path.length],u=b.x-a.x,v=b.z-a.z
+ let t=clamp(((x-a.x)*u+(z-a.z)*v)/(a.len*a.len),0,1)
+ let dx=x-a.x-u*t,dz=z-a.z-v*t,d=hypot(dx,dz)
+ let angle=abs(wrap(a.rot-heading)),score=d+angle*5
+ if(d>19||angle>1.64||score>=best)continue
+ best=score
+ pilot={route,j,dist:(a.at+a.len*t)%size,offset:0,dx,dz,merged:0,span:max(10,d*3),nextScan:0,cap:0,reason:''}
+ }
+ }
+ if(!pilot){say('Face along a road');return}
+ resetSlide();boost=false;rebound=0;speed=max(0,speed)
+ pilotUI()
+}
+$('pilot').onclick=togglePilot
+$('slower').onclick=()=>setCruise(-10)
+$('faster').onclick=()=>setCruise(10)
+function planDrive(p){
+ let {path,size}=p.route,cap=setKph/3.6,reason='Cruising'
+ function limit(v,label){if(v<cap){cap=max(0,v);reason=label}}
+ let half=fleet[idx][5]*.5
+ if(p.merged<p.span)limit(13,'Joining lane')
+ // Brake before entering bends. Use the tighter of the measured radius and junction speed.
+ let reach=max(55,speed*speed/19+speed*.5+22)
+ for(let k=0;k<path.length;k++){
+ let j=(p.j+k)%path.length,a=path[j],b=path[(j+1)%path.length]
+ let dist=k?(a.at-p.dist+size)%size:0
+ if(dist>reach)break
+ let curve=abs(wrap(b.rot-a.rot))/max(.25,a.len)
+ let corner=min(a.limit<=7?a.limit*1.45:55,Math.sqrt(10/max(.001,curve)))
+ limit(Math.sqrt(corner*corner+20*max(0,dist-4)),'Bend')
+ if(a.axis!=null&&dist>10&&!green(a.axis)&&dist>speed*.22+speed*speed/48+5)
+ limit(Math.sqrt(20*max(0,dist-14-half)),'Red light')
+ }
+ let fx=sin(heading),fz=-cos(heading)
+ for(let t of traffic){
+ let dx=t.x-x,dz=t.z-z
+ if(abs(dx)>reach||abs(dz)>reach)continue
+ let along=dx*fx+dz*fz,side=dx*fz-dz*fx,align=cos(heading-t.rot)
+ let gap=t.route===p.route?(t.dist-p.dist+size)%size:Infinity
+ let clearance=half+(t.len??1.4)+(t.rad??1)+2.4
+ // Forecast close approaches during lane entry and at crossing streets.
+ let vx=sin(t.rot)*t.v-fx*speed,vz=-cos(t.rot)*t.v-fz*speed
+ let eta=clamp(-(dx*vx+dz*vz)/max(.01,vx*vx+vz*vz),0,min(2.4,.72+speed/18))
+ if(along>0&&eta>0&&hypot(dx+vx*eta,dz+vz*eta)<clearance-.7&&align<.8&&t.giveWay?.id!==-1)
+ limit(max(0,(along-clearance)*.64),'Yielding')
+ if(gap<reach||along>0&&abs(side)<2.65&&align>.55){
+ let dist=min(gap,along>0&&abs(side)<2.65?along:Infinity)
+ let lead=max(0,t.v*align)
+ limit(min(lead+max(0,dist-clearance-lead*.76)*.86,Math.sqrt(lead*lead+23*max(0,dist-clearance))),'Following')
+ if(dist<clearance)limit(max(0,lead+dist-clearance),'Following')
+ }else if(along>0&&along<75&&abs(align)<.75&&t.giveWay?.id!==-1){
+ let cross=side/(fx*(-cos(t.rot))-fz*sin(t.rot)),at=along+align*cross
+ if(at>0&&cross> -3.4&&cross<44&&(abs(side)<2.5||t.v>1&&abs(at/max(3,speed)-cross/t.v)<1.35))
+ limit(Math.sqrt(25*max(0,at-clearance-1)),'Yielding')
+ }
+ }
+ // At a standstill, use actual clearance before inching through a mutual yield.
+ if(speed>.75||reason!=='Yielding')p.waitFrom=null
+ else if(p.waitFrom==null)p.waitFrom=time
+ if(p.waitFrom!=null&&time-p.waitFrom>2.2){
+ let clear=true
+ for(let t of traffic){
+ let dx=t.x-x,dz=t.z-z
+ if(abs(dx)>17||abs(dz)>17)continue
+ let along=dx*fx+dz*fz,side=abs(dx*fz-dz*fx)
+ let l=t.len??1.4,r=t.rad??1
+ if(along< -1||along>half+l+r+2)continue
+ if(side<r+fleet[idx][4]*.5+abs(sin(t.rot-heading))*l+.22||t.v>1.6&&side<t.v*.85+3)clear=false
+ }
+ if(clear){cap=max(cap,1.6);reason='Creeping'}
+ }
+ p.cap=cap;p.reason=reason;p.nextScan=time+.065
+}
+function drivePilot(dt){
+ let p=pilot
+ if(time>=p.nextScan)planDrive(p)
+ if(speed>.4||p.reason==='Red light')p.stopped=null
+ else if(p.stopped==null)p.stopped=time
+ if(p.stopped!=null&&time-p.stopped>12){
+ manual('Road blocked • Take over');speed=0;advanceTraffic(dt);return
+ }
+ let old=speed
+ speed+=clamp(min(p.cap,setKph/3.6)-speed,-dt*21,dt*6.2)
+ p.braking=speed<old-.001
+ let ds=(speed+old)*.5*dt
+ p.dist=(p.dist+ds)%p.route.size;p.merged+=ds
+ locate(p)
+ let blend=1-smooth(0,p.span,p.merged)
+ let dx=p.x+p.dx*blend-x,dz=p.z+p.dz*blend-z
+ let desired=hypot(dx,dz)>.00001?Math.atan2(dx,-dz):heading
+ let delta=wrap(desired-heading)
+ heading=wrap(heading+delta*(1-Math.exp(-dt*12)));travel=heading
+ steer=mix(steer,clamp(delta*2.8,-1,1),1-Math.exp(-dt*10))
+ moveBody(dx,dz)
+ if(hypot(x-p.x-p.dx*blend,z-p.z-p.dz*blend)>.25||time-lastImpact<dt*.95||time-lastBlock<dt*.95){
+ manual('Obstruction • Manual driving')
+ }
+ y=vy=air=0;advanceTraffic(dt);car.userData.ao.visible=true;positionCar()
+}
+
 function update(dt){
  time+=dt;if(time<0)return
  let forward=(!held.brake&&(keys.KeyW||keys.ArrowUp||held.gas||held.nitro||held.drift)),reverse=keys.KeyS||keys.ArrowDown||held.brake,drift=keys.Space||held.drift
+ if(pilot){
+ if(forward||reverse||drift||keys.KeyA||keys.KeyD||keys.ArrowLeft||keys.ArrowRight||held.left||held.right||keys.ShiftLeft||keys.ShiftRight)manual('Manual driving')
+ else{drivePilot(dt);return}
+ }
  boost=(keys.ShiftLeft||keys.ShiftRight||held.nitro)&&forward
  let limit=fleet[idx][2]/3.6*(boost?1.45:1),acc=(boost?42:21)*(idx===21?1.75:idx===22?1.42:1)
  if(rebound>0){rebound-=dt;speed*=Math.exp(-dt*1.1)}else if(forward)speed=min(max(speed,limit),speed+dt*(speed<0?48:acc));else if(reverse)speed-=dt*(speed>0?(idx===21?91:idx===22?72:53):17);else speed*=Math.exp(-dt*.58)
@@ -3261,6 +3424,8 @@ function hudText(id,value){
  if(el.textContent!==label)el.textContent=label
 }
 function hud(){
+ if($('autoDrive').hidden!==(mode!==0||!!flight))pilotUI()
+ if(pilot)hudText('pilot',(mobile?'':'B  ')+'Auto · '+pilot.reason)
  $('flight').hidden=idx!==22||mode!==0
  if(idx===22&&mode===0){
  $('fly').classList.toggle('ready',flight==='cruise'&&landingClear())
@@ -3293,7 +3458,7 @@ for(let s of [-1,1])for(let nitro of [true,false]){
 function lamps(){
  let [,,,c,w,l,h]=fleet[idx],heavy=idx===14||idx>=16&&idx<=18
  for(let {a,s,nitro} of effects){
- let braking=keys.KeyS||keys.ArrowDown||keys.Space||held.brake||held.drift
+ let braking=pilot?.braking||keys.KeyS||keys.ArrowDown||keys.Space||held.brake||held.drift
  a.visible=!!(!nitro||state==='play'&&boost)
  if(!a.visible)continue
  a.position.set(s*w*(idx===0?(nitro?.082:.39):nitro?.33:heavy?.43:.35),idx===0?(nitro?.31:.8):nitro?.255:heavy?.74:h*.49,l*.5+(nitro?.23:idx===0?-.19:.01))
@@ -3379,7 +3544,7 @@ function frame(now){
  cam.position.set(px,max(altitude(px,pz)+1.12,height+y+cy-d*Math.tan(incline)),pz);cam.lookAt(x+sin(look)*11,y+cy+h*.5+11*Math.tan(incline)-(flight&&mobile&&cam.aspect>1?2.6*wingSpan:0),z-cos(look)*11);let goal=(boost?78:66)+(mobile&&cam.aspect<1?10:0)
  cam.fov=cam.fov<60?goal:mix(cam.fov,goal,1-Math.exp(-stepTime*9));hud()
  }
- lens.emissiveIntensity=keys.KeyS||keys.Space||held.brake||held.drift?2.8:.38;if(state==='photo')pose();streaks.visible=state!=='menu'
+ lens.emissiveIntensity=pilot?.braking||keys.KeyS||keys.Space||held.brake||held.drift?2.8:.38;if(state==='photo')pose();streaks.visible=state!=='menu'
  rainFrame(now*.001);spray();rubberFX();impacts();if(state==="play")debrisStep(stepTime)
  for(let {o,axis,i} of signals)o.visible=green(axis)===!!i;walk();showTraffic(state==='play'?stepTime:0);for(let d of drivers){d.m.visible=hypot(x-d.m.position.x,z-d.m.position.z)<205;if(d.m.visible)animateTraffic(d.m,d.v,false,state==='play'?stepTime:0)}
  mixAudio(stepTime)
