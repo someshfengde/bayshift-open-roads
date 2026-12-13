@@ -214,21 +214,7 @@ body.tuning #menu,body.tuning #end,body.tuning #sound,body.tuning #options,body.
 .touch #altKeys span{display:none}#flight button.down,#flight #fly.ready{background:#86fddd;color:#071623}
 @media(max-width:500px){.touch #flight{top:calc(var(--top) + 59px)}}
 </style>
-<style>
-#autoDrive{position:absolute;bottom:5vh;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:3px;border-radius:10px;background:#07131fec;padding:4px;pointer-events:auto;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums;box-shadow:0 2px 10px #02101c40}
-#autoDrive button{padding:0 10px;height:39px;min-width:40px;font-size:21px;border:0;background:#263745;color:white;border-radius:7px;touch-action:manipulation}
-#autoDrive button:disabled{opacity:.4}
-#autoDrive #pilot{font-size:13px;width:152px;background:#16333d;color:#90ffea}
-#autoDrive #pilot[aria-pressed=true]{background:#8bf5db;color:#09212b}
-#setKph{display:inline-block;width:76px;text-align:center}
-.touch #autoDrive{bottom:auto;top:var(--top);gap:2px;padding:3px}
-.touch #autoDrive #pilot{font-size:11px;width:116px;padding:0 4px}
-.touch #autoDrive button{height:40px;min-width:39px}
-.touch #setKph{width:61px;font-size:11px}
-@media(max-width:915px){.touch #autoDrive{top:calc(var(--top) + 52px)}.touch #autoDrive+#flight{top:calc(var(--top) + 52px)}.touch #message{top:34%;font-size:15px}}
-@media(max-width:590px){.touch #autoDrive{top:calc(var(--top) + 86px + clamp(80px,21vmin,148px))}.touch #message{top:42%}}
-</style>
-<section id=hud hidden><div hidden id=autoDrive role=group aria-label="Autopilot speed limit"><button id=pilot aria-label="Toggle autopilot" aria-pressed=false>Autopilot</button><button id=slower aria-label="Reduce autopilot speed" title="Slower (−)">−</button><span id=setKph>90 km/h</span><button id=faster aria-label="Increase autopilot speed" title="Faster (+)">+</button></div><div hidden id=flight><div id=heightRead></div><button id=fly>Fly</button><div id=altKeys hidden><button data-pad=down aria-label="Descend"><span>Q </span>↓</button><button data-pad=up aria-label="Climb"><span>E </span>↑</button></div></div><nav id=touchBar aria-label="Drive controls">
+<section id=hud hidden><div hidden id=flight><div id=heightRead></div><button id=fly>Fly</button><div id=altKeys hidden><button data-pad=down aria-label="Descend"><span>Q </span>↓</button><button data-pad=up aria-label="Climb"><span>E </span>↑</button></div></div><nav id=touchBar aria-label="Drive controls">
 <button id=resetCar aria-label="Reset car"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg></button>
 <button id=switchCam aria-label="Change driving view"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="13" height="14" rx="3"/><path d="m15 10 7-4v12l-7-4z"/></svg></button>
 <button id=photoMode aria-label="Photo mode"><svg viewBox="0 0 24 24"><path d="M2 7h5l2-3h6l2 3h5v13H2z"/><circle cx="12" cy="13" r="4"/></svg></button>

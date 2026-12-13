@@ -4,14 +4,6 @@
 
 A single-player Three.js driving game with 23 unlocked vehicles, two city variants, and more than 100 km of roads. Explore the coast, take on a circuit race, pick up fares, or practice stunts and drifting. Use Settings to change the weather, graphics, and sound.
 
-## Autopilot
-
-In Free Roam, face along a road and press B or tap Autopilot. All 23 vehicles can follow a continuous route on either map, even with traffic turned off. The Stratos VT uses autopilot on the ground.
-
-Press − or +, or use the on-screen buttons, to set a ceiling from 20 to 180 km/h in 10 km/h steps. The speedometer shows your actual speed. The car slows for curves, traffic and red lights. The highlighted control shows what it is doing.
-
-Steer, accelerate, brake, drift, use nitro or toggle autopilot again for manual control. A blocked road or collision can also return control to you. Reset, fast travel and takeoff cancel autopilot.
-
 ## Concept cars
 
 The garage opens on the Apex R1. Its top speed is 520 km/h or 754 km/h with nitro. It has the strongest grip, acceleration and brakes in the garage. Use the handbrake for a deliberate slide.
@@ -30,8 +22,6 @@ Tap the minimap to open the world map. Free roam offers nine fast-travel stops. 
 | --- | --- |
 | Drive, steer, brake and reverse | WASD or arrow keys |
 | Nitro | Shift with throttle |
-| Toggle Free Roam autopilot | B |
-| Lower or raise the autopilot speed | − or + |
 | Handbrake | Space |
 | Settings, cycle weather, mute | O, H, M |
 | Traffic density and pace | T, Y |
