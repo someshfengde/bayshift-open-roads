@@ -1,0 +1,1 @@
+export default window.bayResources[95]

@@ -1,0 +1,51 @@
+# BayShift • Open Roads
+
+[Play on GitHub Pages](https://someshfengde.github.io/bayshift-open-roads/)
+
+A single-player Three.js driving game with 21 unlocked vehicles, two city variants, and more than 100 km of roads. Explore the coast, take on a circuit race, pick up fares, or practice stunts and drifting. Use Settings to change the weather, graphics, and sound.
+
+## Phone and tablet
+
+Landscape gives you the widest view of the road. Hold an arrow to steer with your left thumb. Use your right thumb to drive. Slide from Gas to Nitro for a boost, or to Drift to engage the handbrake with throttle. Hold Brake to stop and reverse.
+
+Tap the minimap to open the world map. Free roam offers nine fast-travel stops. The top buttons reset the car, switch cameras, open photo mode, and pause. Pause to adjust traffic and settings.
+
+## Keyboard
+
+| Action | Keys |
+| --- | --- |
+| Drive, steer, brake and reverse | WASD or arrow keys |
+| Nitro | Shift with throttle |
+| Handbrake | Space |
+| Settings, cycle weather, mute | O, H, M |
+| Traffic density and pace | T, Y |
+| Map and fast travel | G then 1–9 in free roam |
+| Camera, photo mode, reset | C, P, R |
+| Pause or resume | Esc |
+
+## Run locally
+
+Use a modern browser with WebGL 2 and hardware acceleration. The playable files are committed in `docs/`. To run them from the repository root with Python 3, use the following command.
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1 --directory docs
+```
+
+Open [localhost](http://127.0.0.1:8000). Choose Eco if performance is low.
+
+## Build and play offline
+
+Edit the game in `src/game.js` and the interface in `src/index.html`. The asset modules reference the packed resources in `docs/assets*.js`. Keep these files together. With Node.js and npm installed, run
+
+```sh
+npm ci
+npm run build
+```
+
+This updates `docs/index.html` for Pages and writes a single offline `BayShift.html` in the repository root. Open the latter directly in a desktop browser without a server.
+
+## Credits
+
+- [Three.js](https://threejs.org/) is distributed under the MIT license. See [the bundled notice](src/credits.html).
+- [Lamborghini Aventador by Arion Digital](https://sketchfab.com/3d-models/lamborghini-aventador-888e37a3641d4f7b94bc1a39396e2441) and [Ferrari 458 Italia by vicent091036](https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6) are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Their geometry, paint, materials and wheels have been adapted for gameplay.
+- Other vehicle models come from [Mint](https://mint.gg/free-3d-car-models). Environment textures and lighting assets come from [Poly Haven](https://polyhaven.com/license).

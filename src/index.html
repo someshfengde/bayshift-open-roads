@@ -1,0 +1,226 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><title>BayShift • Open Roads</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#122034;color:white;font:600 15px Arial,sans-serif;overflow:hidden;user-select:none}#view,section{position:fixed;inset:0}section{pointer-events:none}button,aside{pointer-events:auto}button{color:inherit;background:#101d30dc;font:inherit;border:0;cursor:pointer;padding:13px 18px;border-radius:6px}button:hover:where(html:not(.touch) *),button:focus-visible,.active{background:#fff;color:#102033}#menu{background:linear-gradient(90deg,#071322f7,#071322ba 28%,transparent 62%),linear-gradient(0deg,#041224ba,transparent 28%);padding:5vh 5vw;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:2vh}
+[hidden]{display:none!important}h1,h2,p{margin:0}h1,h2,strong{font-family:Arial,sans-serif;font-weight:1000;font-style:italic;letter-spacing:-.065em}h1{font-size:clamp(48px,6.6vw,110px);line-height:.94;transform:skew(-5deg)}em,b{color:#ff7138}small{font-size:11px;letter-spacing:.17em;font-weight:800;text-transform:uppercase}h2{font-size:clamp(28px,3.2vw,58px)}.mint{color:#72ffe1}.row{display:flex;gap:6px;align-items:center}.row button{padding:11px 15px}#spec{font-size:13px;color:#d1e0ef}#go{background:#ff6024;color:white;width:min(365px,40vw);font-size:21px;text-align:left;font-style:italic;font-weight:900;padding:17px 22px}#go:hover:where(html:not(.touch) *){background:#ff8148}#hint{font-size:13px;max-width:375px;line-height:1.5;color:#d8e3f0}#keys{position:absolute;bottom:4vh;right:4vw;font-size:13px;text-shadow:0 1px 5px black}aside{position:absolute;inset:0;background:#061321f7;padding:6vh 7vw;overflow:auto}#cars{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:4vh}#cars button{text-align:left;font-size:19px;background:#213348;padding:2.4vh 15px;border-left:5px solid var(--paint)}#cars button:hover:where(html:not(.touch) *),#cars .active{background:white}#cars small{display:block;margin-top:6px;opacity:.75;font-size:10px}#hud{padding:4vh 3vw;text-shadow:0 2px 6px #0008}#map,#speed,#task,#help{position:absolute;background:#081526dd;border-radius:10px;padding:15px}#map{bottom:4vh;left:3vw;padding:6px;width:min(24vh,220px)}#speed{bottom:4vh;right:3vw;text-align:right}strong{font-size:56px}#task{line-height:1.65}#help{right:3vw;top:4vh;font-size:12px}#message{position:absolute;top:23%;left:50%;transform:translateX(-50%);text-align:center;font-size:36px;font-style:italic;font-weight:900;white-space:nowrap}#arrow{font-size:46px;color:#85ffeb;position:absolute;top:7%;left:49%}#end{background:#071528ba;display:grid;place-content:center;text-align:center;gap:20px}#sound{position:fixed;right:3vw;top:4vh}#swatches button{padding:0;width:24px;height:24px;border-radius:50%;border:2px solid #ffffff52}#swatches .active{border-color:white;box-shadow:0 0 0 2px #142338} @media(max-height:650px){#menu{gap:1.3vh}button,.row button{padding:7px 10px}h1{font-size:44px}#keys{display:none}}
+#splash{position:fixed;inset:0;z-index:9;background:#091014;display:grid;place-content:center;text-align:center;gap:18px}#splash small{color:#ffbb74}#photo{position:fixed;bottom:4%;left:50%;transform:translateX(-50%);padding:12px 21px;font-size:13px;background:#090f16cf;border-radius:4px;pointer-events:none}
+#menu{background:linear-gradient(90deg,#070c10ef,#080e14bf 22%,transparent 57%),linear-gradient(0deg,#060c13ac,transparent 21%)}
+#speed,#help,#task{background:none;padding:0;text-shadow:0 2px 7px #000b}#hud{background:linear-gradient(0deg,#070a12a8,transparent 20%),linear-gradient(180deg,#060a13ab,transparent 17%)}#map{background:#071018b8;border-radius:4px;width:min(19vh,186px);border:1px solid #ffffff29}
+#speed{font-size:12px;letter-spacing:.1em}#vel{font-size:clamp(44px,8vh,88px);margin-right:5px}#boost{display:block;margin-top:4px;padding-top:7px;border-top:3px solid #ff8241}#task{font-style:italic;font-size:22px;font-weight:900;line-height:1.34}#task small{font-style:normal}#help{font-size:12px}button{border-radius:4px;background:#11191eda}#go{background:#ff632b}button:hover:where(html:not(.touch) *),.active{background:#fff;color:#101e26}.mint{color:#ffbc83}#swatches{gap:10px}#swatches button{width:21px;height:21px}#num{color:#ffbf8d}#hint{max-width:min(360px,34vw)}#sound{border:1px solid #ffffff38}#task,#speed{filter:drop-shadow(0 1px 5px #0006)}
+#menu{gap:1.55vh}#modes button,#spawn button{padding:10px 11px}#spawn small{margin-right:8px;color:#ffbc83}#region{display:flex;align-items:center;justify-content:center;position:fixed;inset:0;background:#070e14f5;gap:3vw}#atlas{width:min(86vh,64vw);height:auto;border:1px solid #ffffff48}#travel{display:grid;gap:5px;margin:15px 0}#travel button{text-align:left}#travel button:hover:where(html:not(.touch) *){color:#152531}#atlasBack{background:#fc682e;color:white;margin-top:10px}#driftRead{position:absolute;top:30%;width:100%;left:0;text-align:center;font:bold italic 26px Arial;color:#ffcc83}#credits{font:12px Arial;line-height:1.5;opacity:.8;max-width:270px;margin-top:18px}#credits a{color:#ffbd8a}#hint{min-height:34px}#help{font-size:11px}
+@media(max-height:690px){#menu{gap:1vh}#travel button,#modes button,#spawn button,.row button{padding:7px 9px}#go{padding:11px 17px}#keys{display:none}}
+#region>div{max-height:94vh;overflow:auto}#list{overflow:auto}#cars button{padding:1.45vh 10px}#name{font-size:clamp(21px,2.25vw,35px)}#travel{grid-template-columns:1fr 1fr;max-width:340px}#spawn button{padding:8px 7px}#travel button{font-size:14px}#region>div{max-width:32vw}.trafficControls button{padding:8px 10px;font-size:14px;color:#ffe0bc;background:#1a2836dd}.trafficControls button:enabled:hover:where(html:not(.touch) *),.trafficControls button:focus-visible{background:#fff1dc;color:#121925}.trafficControls button:disabled{opacity:.55;cursor:default}#end .trafficControls{justify-content:center}#menu{overflow-y:auto;justify-content:safe center}@media(max-height:720px){#menu{gap:6px}#menu h1{font-size:54px}#menu .row button{padding:6px 8px}}@media(max-width:1050px){#help{max-width:48vw;line-height:1.6}}</style>
+<style>
+#options{position:fixed;z-index:2;right:calc(3vw + 112px);top:4vh;border:1px solid #ffffff38}#options,#sound{padding:11px 15px;font-size:14px}
+#settings{position:fixed;inset:0 auto 0 0;margin:auto auto auto max(3vw,12px);background:linear-gradient(145deg,#14283bf7,#09131ff7);color:white;border:1px solid #c3e2ff42;border-radius:18px;padding:clamp(16px,3vh,30px);width:min(448px,94vw);max-height:94vh;overflow-y:auto;box-shadow:0 22px 90px #040c1866}
+#settings::backdrop{background:linear-gradient(90deg,#0609117a,transparent 80%)}
+#settings h2{font-size:32px;margin:5px 0 18px}#settings h3{color:#ffc88a;font-size:11px;letter-spacing:.15em;text-transform:uppercase;margin:17px 0 11px}
+#settings button{padding:10px 5px;font-size:14px;background:#ffffff12}
+#settings button:hover:where(html:not(.touch) *),#settings button:focus-visible{background:#b5dcdf;color:#111c27}
+#settings button[aria-pressed=true]{background:#8af1d6;color:#092432}
+#settings .chips{display:flex;gap:5px}#settings .chips button{flex:1}
+#settings label{font-size:14px;display:flex;align-items:center;gap:10px;margin:10px 0;min-height:22px}
+#settings input{accent-color:#8af1d6;cursor:pointer}
+#settings input[type=range]{width:42%;margin:0 0 0 auto}
+#settings output{text-align:right;min-width:40px;font-size:13px;color:#daebf6}
+#settings select{margin-left:auto;background:#273c50;color:white;padding:5px 10px;border:1px solid #ffffff26;border-radius:6px;font:inherit}
+#settings #apply{width:100%;background:#fe672b;color:white;padding:13px;margin-top:9px;font-size:16px}
+#settings #defaults{float:right;padding:7px 12px}
+#settings #perf{font-size:12px;color:#b9c9d4;line-height:1.45;margin:10px 0}
+body.tuning #menu,body.tuning #end,body.tuning #sound,body.tuning #options,body.tuning #hud{visibility:hidden}
+@media(max-width:620px){#settings{margin:auto}#settings button{font-size:12px;padding:9px 3px}#options,#sound{top:8px;padding:7px;font-size:12px}#options{right:95px}}
+</style>
+<button id=options>Settings</button>
+<dialog id=settings aria-labelledby=settingTitle>
+<button id=defaults>Reset</button>
+<small class=mint>BAYSHIFT　/　OPTIONS</small><h2 id=settingTitle>Settings</h2>
+<h3>Weather　·　H</h3>
+<div class=chips id=weatherButtons></div>
+<h3>Graphics</h3>
+<div class=chips id=qualityButtons></div>
+<label>Render scale<input type=range id=scalePct min=60 max=125 step=5><output id=scalePctOut></output></label>
+<label>Shadows<select id=shadowSize><option value=1024>Low</option><option value=2048>Medium</option><option value=3072>High</option><option value=4096>Ultra</option></select></label>
+<label>Reflections<select id=reflectionSize><option value=0>Low</option><option value=1>Medium</option><option value=2>High</option></select></label>
+<p id=perf></p>
+<h3>Audio　·　<span id=settingsMute>M to mute</span></h3>
+<label>Master<input type=range id=volume min=0 max=100><output id=volumeOut></output></label>
+<label>Engine<input type=range id=motors min=0 max=100><output id=motorsOut></output></label>
+<label>Road &amp; effects<input type=range id=effectsVol min=0 max=100><output id=effectsVolOut></output></label>
+<button id=apply>Done</button>
+</dialog>
+
+<style>.pad,#touchBar,#photoBtns{display:none}
+.touch{
+ --left:max(3vw,env(safe-area-inset-left),12px);
+ --right:max(3vw,env(safe-area-inset-right),12px);
+ --top:max(12px,env(safe-area-inset-top));
+ --foot:max(4vh,calc(env(safe-area-inset-bottom) + 8px));
+ --unit:min(20.5vw,clamp(70px,17vmin,114px));
+ --gap:clamp(6px,1.4vmin,12px);
+ overscroll-behavior:none;-webkit-text-size-adjust:100%;-webkit-touch-callout:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent
+}
+.touch button,.touch #map{touch-action:manipulation}
+.touch #view,.touch #hud,.touch .pad button{touch-action:none}
+.touch #hud{padding:var(--top) var(--right) var(--foot) var(--left)}
+.touch #keys,.touch #help,.touch #photo{display:none}
+.touch #touchBar,.touch #photoBtns{display:flex;position:absolute;right:var(--right);top:var(--top);gap:var(--gap)}
+.touch #touchBar button,.touch #photoBtns button,.touch .pad button{
+ background:linear-gradient(150deg,#1c2a39bc,#08101bc9);
+ color:#fff;border:1px solid #ffffff4d;border-radius:14px;display:flex;align-items:center;justify-content:center;
+ padding:0;box-shadow:0 3px 11px #03070b33,inset 0 1px 1px #ffffff19
+}
+.touch #touchBar button,.touch #photoBtns button{height:clamp(42px,7vmin,56px);aspect-ratio:1}
+.touch #photoBtns #leavePhoto{aspect-ratio:auto;padding:0 20px;background:#e8521d}
+.touch #photoBtns{font-size:19px}
+.touch #touchBar svg,.touch .pad svg{width:52%;fill:none;stroke:currentColor;stroke-linejoin:round;stroke-linecap:round;stroke-width:2.3;pointer-events:none}
+.touch #touchBar button:active,.touch #photoBtns button:active{background:#fc672c}
+.touch .pad{display:grid;position:absolute;grid-template-columns:repeat(2,var(--unit));gap:var(--gap);bottom:var(--foot)}
+.touch #wheel{left:var(--left)}
+.touch #pedals{right:var(--right)}
+.touch .pad button{height:calc(var(--unit)*1.07);font-size:clamp(11px,2.25vmin,15px);font-weight:900;letter-spacing:.055em;flex-direction:column;border-radius:23%;text-shadow:0 1px 4px #14212fb8}
+.touch #wheel svg{stroke-width:3.2}
+.touch #pedals svg{width:41%;stroke-width:3}
+.touch #pedals button:is([data-pad=drift],[data-pad=nitro]){height:max(41px,calc(var(--unit)*.54));border-radius:13px;font-style:italic}
+.touch #pedals [data-pad=gas]{background:linear-gradient(150deg,#ff8034e3,#dd400fe3);border-color:#ffce9d}
+.touch #pedals [data-pad=nitro]{color:#8fffe8;border-color:#76f4d8b0}
+.touch #pedals [data-pad=drift]{color:#ffd3a6}
+.touch #hud .pad .down{background:#8bf5db;color:#102030;text-shadow:none;transform:scale(.945);border-color:#fff}
+.touch #map{pointer-events:auto;position:absolute;top:calc(var(--top) + clamp(50px,8vmin,74px));bottom:auto;left:var(--left);width:clamp(80px,21vmin,148px);border-radius:12px;padding:3px}
+.touch #task{font-size:clamp(15px,2.65vmin,22px);max-width:42vw}
+.touch #task small{font-size:10px}
+.touch #speed{left:50%;right:auto;bottom:var(--foot);transform:translateX(-50%);text-align:center;font-size:10px;white-space:nowrap}
+.touch #vel{font-size:clamp(32px,7vmin,52px)}
+.touch #boost{font-size:10px;letter-spacing:.12em;border-width:2px;padding-top:4px;margin-top:1px}
+.touch #message{font-size:clamp(18px,4vmin,30px);max-width:55vw;white-space:normal;top:20%}
+.touch #driftRead{font-size:clamp(16px,3vmin,24px);top:33%}
+.touch #arrow{left:45%;font-size:30px;top:var(--top)}
+.touch #end{gap:clamp(6px,1.8vh,18px);padding:var(--top) 0 var(--foot);overflow-y:auto;align-content:safe center}
+.touch #end button{min-height:38px}
+.touch #region{padding:var(--top) var(--right) var(--foot) var(--left);gap:2vw}
+.touch #region>div{max-width:min(45vw,360px);max-height:100%;overscroll-behavior:contain}
+.touch #atlas{width:min(76vh,44vw)}
+.touch #travel{margin:10px 0}
+.touch #travel button{min-height:39px;font-size:13px;padding:6px}
+.touch #atlasBack{width:100%;margin:0;min-height:40px}
+.touch #list{position:fixed;padding:var(--top) var(--right) var(--foot) var(--left);z-index:6}
+.touch #close{position:sticky;top:0;background:#f56529;color:white}
+.touch #cars{grid-template-columns:repeat(auto-fit,minmax(min(42vw,166px),1fr));gap:8px;margin-top:18px}
+.touch #cars button{font-size:15px;min-height:60px}
+.touch #cars small{letter-spacing:.07em}
+.touch #settings{max-height:calc(100dvh - var(--top) - var(--foot));margin:auto auto auto var(--left);width:min(428px,calc(100vw - var(--left) - var(--right)));padding:18px}
+.touch #settings input{min-height:28px}
+.touch #settings button{min-height:35px}
+.touch #options,.touch #sound{top:var(--top);z-index:2;padding:9px 11px;font-size:13px;height:38px}
+.touch #sound{right:var(--right);width:92px}
+.touch #options{right:calc(var(--right) + 98px)}
+.touch #menu{pointer-events:auto;overscroll-behavior:contain;align-items:flex-start;padding:var(--top) var(--right) var(--foot) var(--left);gap:clamp(6px,1.55vh,16px)}
+.touch #menu>*{flex-shrink:0}
+.touch #menu:has(#list:not([hidden])){z-index:4}
+.touch #menu .row button{padding:10px 9px;font-size:14px}
+.touch #menu #swatches button{width:27px;height:27px;padding:0}
+.touch #hint{max-width:330px}
+.touch #menu #go{width:min(340px,45vw)}
+@media(orientation:portrait){
+.touch #menu{background:linear-gradient(#07121bd9,transparent 24%,#06111a08 32%,#081322df 53%,#07121b 90%);justify-content:flex-start;align-items:center;gap:clamp(6px,1.18vh,14px)}
+.touch #menu>div:first-child{align-self:flex-start;margin-bottom:clamp(70px,calc(65vh - 273px),39vh)}
+.touch #menu>div:first-child small{display:none}
+.touch #menu h1{font-size:clamp(31px,8.6vw,66px)}
+.touch #menu>div:nth-child(2){text-align:center;text-shadow:0 2px 7px #03101a}
+.touch #menu #name{font-size:clamp(22px,4.6vw,33px)}
+.touch #menu .row{gap:5px}
+.touch #menu .row button{padding:10px min(2.3vw,13px);font-size:clamp(12px,3.3vw,16px)}
+.touch #menu #swatches{gap:min(2.9vw,16px)}
+.touch #hint{text-align:center;font-size:12px;min-height:0;max-width:min(98%,380px)}
+.touch #menu #go{width:min(100%,395px);padding:14px 19px}
+.touch #menu small{font-size:10px}
+.touch #task{max-width:40vw}
+.touch #map{top:calc(var(--top) + 69px)}
+.touch #speed{left:auto;right:var(--right);top:calc(var(--top) + 66px);bottom:auto;transform:none;text-align:right}
+.touch #arrow{top:calc(var(--top) + 82px);left:47%}
+.touch #message{top:27%;max-width:84vw}
+.touch #driftRead{top:34%}
+.touch #region{flex-direction:column;overflow:auto;justify-content:safe center;gap:13px}
+.touch #region>div{max-width:min(100%,430px);max-height:none}
+.touch #region>*{flex-shrink:0}
+.touch #travel{grid-template-columns:repeat(3,1fr)}
+.touch #atlas{width:min(44vh,88vw)}
+.touch #region small{display:none}
+.touch #region h2{text-align:center;font-size:22px}
+.touch #credits{font-size:10px;max-width:100%}
+.touch #settings{margin:auto}
+}
+@media(orientation:landscape) and (max-height:620px){
+.touch #menu{gap:5px;justify-content:safe center}
+.touch #menu h1{font-size:clamp(28px,8vh,40px)}
+.touch #menu>div:first-child small,.touch #menu>small,.touch #hint{display:none}
+.touch #menu #name{font-size:18px}
+.touch #menu #spec{font-size:11px}
+.touch #menu .row button{padding:7px 8px;font-size:12px}
+.touch #menu #swatches button{width:23px;height:23px}
+.touch #menu #go{font-size:16px;padding:10px 16px;width:min(295px,45vw)}
+.touch #num{font-size:9px}
+.touch #end{gap:5px}
+.touch #end h2{font-size:26px}
+.touch #end button{padding:7px 13px;min-height:35px}
+.touch #task{font-size:14px}
+.touch #task small{font-size:9px}
+.touch #region h2{font-size:24px}
+.touch #region small{display:none}
+}
+@media(max-width:390px){
+.touch #menu .row button{padding:9px 7px;font-size:12px}
+.touch #menu #swatches button{width:24px;height:24px}
+.touch #menu>div:first-child{margin-bottom:clamp(52px,calc(75vh - 366px),34vh)}
+.touch #menu #spawn{gap:3px}
+.touch #menu #spawn small{margin-right:1px}
+.touch #menu h1{font-size:8vw}
+.touch #touchBar{gap:4px}
+.touch #touchBar button{height:38px}
+.touch #options,.touch #sound{font-size:11px;padding:5px 8px}
+.touch #sound{width:74px}
+.touch #options{right:calc(var(--right) + 79px)}
+.touch #task{font-size:13px}
+}
+@media(orientation:portrait) and (max-height:735px){
+.touch #menu>div:first-child{margin-bottom:calc(25vh - 24px)}
+.touch #menu{gap:5px}
+.touch #menu .row button{min-height:30px;padding:7px}
+.touch #menu #swatches button{min-height:23px;width:23px;height:23px}
+.touch #menu #name{font-size:19px}
+.touch #menu #go{padding:11px 18px}
+.touch #menu>small{display:none}
+.touch #hint{font-size:11px}
+}
+.touch #speed{text-shadow:0 1px 5px #000,0 0 8px #0009}
+.touch #settings h3{line-height:1.4}
+.touch #settings #apply{position:sticky;bottom:0;box-shadow:0 4px 12px #0a182980}
+</style><div id=splash><h1>BAY<em>SHIFT</em></h1><small>Lighting the waterfront…</small></div><canvas id=view></canvas>
+<section id=menu><div><small class=mint>/// &nbsp; GRAND TOUR</small><h1>BAY<em>SHIFT</em></h1></div>
+<div><small id=num></small><h2 id=name></h2><div id=spec></div></div>
+<div class=row><button id=prev aria-label="Previous vehicle">❮</button><button id=garage>All 21 vehicles</button><button id=next aria-label="Next vehicle">❯</button></div>
+<div class=row id=swatches></div>
+<div class=row id=city><button>Sunset Bay</button><button>Crown Quay</button></div>
+<div class=row id=modes><button>Free roam</button><button>Race</button><button>Cab run</button><button>Stunts</button><button>Drift</button></div>
+<div class=row id=spawn><small>Start</small><button>City</button><button>Coast</button><button>Peak</button><button>Track</button><button>Central</button></div>
+<div class="row trafficControls"><button class=density>Traffic</button><button class=pace>Pace</button></div><p id=hint></p><button id=go>DRIVE <span style="float:right">➜</span></button>
+<small class=mint>✓ All upgrades maxed &nbsp; / &nbsp; ∞ Nitro</small>
+<div id=keys>WASD / Arrows &nbsp; Drive &nbsp; · &nbsp; Shift &nbsp; Boost &nbsp; · &nbsp; Space &nbsp; Handbrake &nbsp; · &nbsp; Esc &nbsp; Pause</div>
+<aside hidden id=list><button style="float:right" id=close>Close ✕</button><small class=mint>21 / 21 unlocked</small><h2>Choose your ride</h2><div id=cars></div></aside></section>
+<section id=hud hidden><nav id=touchBar aria-label="Drive controls">
+<button id=resetCar aria-label="Reset car"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg></button>
+<button id=switchCam aria-label="Change driving view"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="13" height="14" rx="3"/><path d="m15 10 7-4v12l-7-4z"/></svg></button>
+<button id=photoMode aria-label="Photo mode"><svg viewBox="0 0 24 24"><path d="M2 7h5l2-3h6l2 3h5v13H2z"/><circle cx="12" cy="13" r="4"/></svg></button>
+<button id=pauseDrive aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg></button>
+</nav>
+<div id=wheel class=pad>
+<button data-pad=left aria-label="Steer left"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+<button data-pad=right aria-label="Steer right"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+</div>
+<div id=pedals class=pad>
+<button data-pad=drift aria-label="Drift with throttle and handbrake">DRIFT</button>
+<button data-pad=nitro aria-label="Accelerate with nitro">NITRO</button>
+<button data-pad=brake aria-label="Brake and hold to reverse"><svg viewBox="0 0 24 24"><path d="m5 8 7 7 7-7"/></svg>BRAKE</button>
+<button data-pad=gas aria-label="Accelerate"><svg viewBox="0 0 24 24"><path d="m5 16 7-7 7 7"/></svg>GAS</button>
+</div>
+<div id=driftRead></div><div id=task></div><div id=help>O &nbsp; Settings　 H &nbsp; Weather　 T &nbsp; Traffic　 Y &nbsp; Pace　 G &nbsp; Map　 P &nbsp; Photo　 C &nbsp; Camera　 R &nbsp; Reset　 M &nbsp; Sound　 Esc &nbsp; Pause</div><div id=arrow>⬆</div><div id=message></div><canvas id=map width=360 height=360></canvas><div id=speed><strong id=vel>0</strong> KM/H<br><small class=mint id=boost>SHIFT • ∞ NITRO</small></div></section>
+<section id=end hidden><small class=mint id=result></small><h2 id=title></h2><div class="row trafficControls"><button class=density>Traffic</button><button class=pace>Pace</button></div><button id=pauseOptions>Settings</button><button id=resume>Resume</button><button id=retry>Restart</button><button id=back>Return to garage</button></section><button id=sound>Sound on</button>
+<div hidden id=photoBtns><button aria-label="Zoom out" id=zoomMinus>−</button><button aria-label="Zoom in" id=zoomPlus>+</button><button id=leavePhoto>Resume</button></div><div hidden id=photo>Drag to orbit　 Scroll to zoom　 P to resume</div><div id=region hidden><canvas id=atlas width=1800 height=1800></canvas><div><small class=mint>BayShift　/　Grand Tour</small><h2>World map</h2><div id=travel></div><button id=atlasBack>G　 Resume</button><div id=credits><a href="https://sketchfab.com/3d-models/lamborghini-aventador-888e37a3641d4f7b94bc1a39396e2441" target="_blank">Lamborghini Aventador</a> by Arion Digital · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Adapted paint, proportions and wheels. Ferrari 458 Italia by <a href="https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6" target="_blank">vicent091036</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank">CC BY 4.0</a>. Adapted geometry, materials and wheel rig. Other vehicles from <a href="https://mint.gg/free-3d-car-models" target="_blank">Mint</a>. Textures from <a href="https://polyhaven.com" target="_blank">Poly Haven</a>.</div></div></div><script>
