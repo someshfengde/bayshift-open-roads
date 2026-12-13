@@ -678,6 +678,7 @@ function bullPaint(m,c){
 fleet.push(['Lamborghini Aventador','Supercar',395,0xffb500,2.04,4.8,1.18])
 const factory=[0xd7350b,0xb71521,0xe0e0db,0x65696d,0xffc032,0xe22439,0x1b83ee,0x9146be,0xfcbe11,0x21242b,0x242635,0x267cc5,0x225339,0x287644,0xdce0e3,0x9a61d3,0xc50b14,0xc91a11,0xad1d21,0x74ca21,0xffb500]
 fleet.forEach((a,i)=>a[3]=factory[i]);fleet[0][0]='458 Italia';fleet[0][4]=1.94;fleet[0][5]=4.52;fleet[0][6]=1.22
+fleet.push(['Apex R1','Hyper concept',520,0xff3815,2.14,4.92,1.19],['Stratos VT','Flying GT',450,0xc5e9ff,2.14,4.92,1.28])
 function customize(root,i,shell,scale,dispose){
  let [,kind,,,w,l,h]=fleet[i],bus=i===16||i===18,utility=bus||i===14||i===17,fast=['Sport','Coupe','Muscle'].includes(kind)
  // Cast against the actual coachwork to follow the curvature of the bumper.
@@ -841,13 +842,161 @@ function walk(){
 }
 
 const wheelCache=new Map(),wheelFinish=new T.MeshStandardMaterial({vertexColors:true,metalness:.51,roughness:.43})
+// Original concept bodies. Loft longitudinal stations over sculpted half sections.
+function concept(root,c,jet,wheels,dispose){
+ const own=o=>(dispose.push(o),o),paint=own(glossy.clone()),ink=own(standard(0x080e18,.47,.26)),rubber=own(standard(0x111217,.02,.73))
+ paint.color.setHex(c);paint.metalness=.51;paint.roughness=.19
+ const glass=own(new T.MeshPhysicalMaterial({color:0x081628,metalness:.55,roughness:.105,clearcoat:1,envMapIntensity:1.23}))
+ const led=own(new T.MeshBasicMaterial({color:jet?0x62ffff:0xe1faff})),red=own(new T.MeshBasicMaterial({color:0xff1235}))
+ const accent=own(standard(jet?0x00e7ff:0xffaa32,.52,.22))
+ const sides=[-1,1],wings=root.userData.wings=[],tail=root.userData.tail=new T.Group()
+ root.add(tail)
+ function put(g,m,x=0,y=0,z=0,p=root){
+ let o=new T.Mesh(g,m);o.position.set(x,y,z);p.add(o);return o
+ }
+ function bar(m,x,y,z,w,h,d,p){return put(new T.BoxGeometry(w,h,d),m,x,y,z,p)}
+ function line(m,r,points,p){
+ let path=new T.CatmullRomCurve3(points.map(v=>new V(...v)))
+ return put(new T.TubeGeometry(path,points.length*6,r,7,false),m,0,0,0,p)
+ }
+ function surface(m,n,k,point,p){
+ let verts=[],uv=[],ids=[]
+ for(let i=0;i<=n;i++)for(let j=0;j<=k;j++){
+ verts.push(...point(i/n,j/k));uv.push(i/n,j/k)
+ let a=i*(k+1)+j,b=a+k+1
+ if(i<n&&j<k)ids.push(a,b,a+1,b,b+1,a+1)
+ }
+ let g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(verts,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+ g.setIndex(ids);g.computeVertexNormals();put(g,m,0,0,0,p)
+ }
+ const ax=1.48
+ // Cross sections run from left sill over the shoulder to the right sill.
+ const profile=new T.CatmullRomCurve3([[-2.43,.76,.41],[-2.23,.955,.535],[-1.6,1.046,.625],[-.76,.989,.683],[0,.934,.74],[.91,1.03,.756],[1.51,1.078,.76],[2.06,1.04,.716],[2.37,.953,.67]].map(a=>new V(...a)))
+ function deck(t,u){
+ let {x:z,y:w,z:h}=profile.getPoint(t),a=abs(u),s=Math.sign(u),q=abs(abs(z)-ax)
+ let arch=.396+Math.sqrt(max(0,.461**2-q*q)),lip=q<.461?arch:.15
+ let crest=max(h+.02,arch+.036),edge=max(h-.055,lip+.03)
+ let pts=[[0,h],[.36,h+.01],[.57,h-.023],[.72,crest-.038],[.86,crest],[.96,crest-.024],[1,edge],[.987,edge*.52+lip*.48],[.94,lip]]
+ let [xx,yy]=pts[Math.round(a*8)]
+ return [s*xx*w,yy,z+(.19*(1-t)**8-.13*t**8)*a*a]
+ }
+ surface(paint,144,16,(t,u)=>deck(t,2*u-1))
+ bar(ink,0,.298,0,1.48,.34,4.51)
+ bar(ink,0,.266,-2.294,1.52,.244,.211)
+ bar(ink,0,.385,2.24,1.84,.474,.19)
+ bar(ink,0,.55,2.312,1.82,.189,.106)
+ bar(paint,0,.646,2.326,1.77,.063,.086)
+ for(let s of sides){
+ // Recessed ducts, splitter, illuminated blade stacks and sill.
+ bar(ink,.815*s,.28,-2.185,.34,.35,.23).rotation.y=-s*.31
+ line(ink,.053,[[0,.135,-2.46],[s*.66,.145,-2.395],[s*.98,.145,-2.23],[s*1.01,.154,-1.96]])
+ line(paint,.046,[[.35*s,.155,-2.392],[.59*s,.34,-2.394],[.8*s,.46,-2.306],[.95*s,.46,-2.17]])
+ for(let j=0;j<3;j++)line(led,.012,[[s*.48,.405+j*.038,-2.389+j*.026],[s*.774,.472+j*.031,-2.307+j*.024],[s*.958,.537+j*.032,-2.126+j*.045]])
+ for(let j=0;j<5;j++)bar(graphite,s*(.09+j*.073),.244,-2.405,.016,.156,.057).rotation.z=-s*.32
+ bar(ink,s*.92,.18,0,.18,.119,2.12)
+ line(accent,.014,[[s*1.01,.166,-1],[s*1.012,.174,.5],[s*1.034,.319,.965]])
+ line(paint,.045,[[s*.984,.537,-.97],[s*.951,.451,-.41],[s*.943,.308,.32],[s*1.01,.33,.92]])
+ line(ink,.012,[[s*.976,.608,-.858],[s*.936,.56,.196],[s*.976,.575,.6],[s*.934,.334,.394]])
+ // Flush side scoops follow the door crease.
+ surface(ink,8,4,(t,u)=>{
+ let j=s>0?u:1-u
+ return [s*(.971+.065*t),.311+.29*j,.238+.687*t+.26*j*(1-t)]
+ })
+ line(ink,.022,[[s*.975,.319,.25],[s*.998,.451,.39],[s*1.012,.602,.507],[s*1.038,.608,.91]])
+ for(let j=0;j<4;j++)bar(graphite,s*1.041,.351+j*.068,.815,.012,.019,.32).rotation.x=.25
+ line(ink,.023,[[s*.755,.737,-.608],[s*.937,.83,-.67],[s*1.007,.85,-.66]])
+ put(new T.SphereGeometry(1,18,10),paint,s*1.013,.86,-.676).scale.set(.107,.05,.095)
+ line(red,.022,[[0,.575,2.373],[s*.53,.575,2.373],[s*.884,.598,2.37],[s*.937,.592,2.201]])
+ for(let j=0;j<8;j++)bar(red,s*(.451+j*.057),.493,2.359,.026,.081,.019).rotation.z=-s*.47
+ for(let j=0;j<4;j++)bar(graphite,s*(.058+j*.122),.182,2.29,.024,.155,.334).rotation.x=-.14
+ let nozzle=put(new T.CylinderGeometry(.127,.117,.25,36,1,true),graphite,s*.697,.316,2.33)
+ nozzle.rotation.x=pi/2
+ put(new T.TorusGeometry(.113,.012,8,40),jet?led:polished,s*.697,.316,2.453)
+ if(!jet)bar(ink,s*.583,.802,1.988,.05,.317,.099,tail).rotation.x=.36
+ for(let z of [-ax,ax]){
+ let wheel=new T.Group();root.add(wheel);wheels.push(wheel);wheel.position.set(s*.884,.393,z)
+ function disk(m,r,w,x){
+ put(new T.CylinderGeometry(r,r,w,56),m,x*s,0,0,wheel).rotation.z=pi/2
+ }
+ disk(rubber,.393,.296,0);disk(graphite,.304,.023,.15);disk(ink,.278,.026,.153);disk(polished,.22,.014,.164)
+ for(let [r,x,m] of [[.366,.137,rubber],[.292,.162,polished],[.274,.17,accent]]){
+ put(new T.TorusGeometry(r,r>.35?.024:.007,8,56),m,s*x,0,0,wheel).rotation.y=pi/2
+ }
+ for(let j=0;j<10;j++){
+ let a=pi*j/5
+ bar(j%2?graphite:polished,s*.182,.163*cos(a),.163*sin(a),.027,j%2?.244:.265,.033,wheel).rotation.x=a+.21*s
+ }
+ disk(ink,.085,.046,.18);disk(accent,.042,.028,.199)
+ let arch=[]
+ for(let j=0;j<=18;j++){let a=pi*j/18;arch.push([s*(z<0?1.022:1.055),.393+.45*sin(a),z+.45*cos(a)])}
+ line(ink,.022,arch)
+ }
+ if(jet){
+ let wing=new T.Group();wings.push(wing);root.add(wing);wing.position.set(s*.72,.849,.31)
+ surface(paint,14,14,(t,u)=>[s*t*2.62,.17*t*t+.082*sin(pi*u),-.51+1.73*t+(1.89-1.51*t)*(s>0?1-u:u)],wing)
+ line(ink,.044,[[0,0,-.51],[s*1.31,.043,.355],[s*2.62,.17,1.22],[s*2.62,.17,1.6]],wing)
+ line(led,.021,[[0,0,1.38],[s*1.31,.042,1.49],[s*2.62,.17,1.6],[s*2.67,.42,1.69]],wing)
+ // Ducted lift fans mounted in the two swept wing panels.
+ let hub=new T.Group();hub.position.set(s*1.01,.146,.621);hub.rotation.z=s*.055;wing.add(hub)
+ function fanRing(r,tint,thick){
+ put(new T.TorusGeometry(r,thick,8,48),tint,0,.014,0,hub).rotation.x=pi/2
+ }
+ put(new T.CylinderGeometry(.46,.443,.15,48),ink,0,-.072,0,hub)
+ fanRing(.433,graphite,.042);fanRing(.385,led,.012);fanRing(.121,polished,.016)
+ for(let j=0;j<16;j++){
+ let a=j*pi/8
+ bar(graphite,.25*cos(a),.012,.25*sin(a),.264,.018,.062,hub).rotation.y=-a+.35
+ }
+ put(new T.CylinderGeometry(.086,.109,.046,24),accent,0,.022,0,hub)
+ line(ink,.012,[[s*1.58,.134,.65],[s*2.45,.189,1.25],[s*2.46,.178,1.54]],wing)
+ line(ink,.019,[[s*.29,.055,1.335],[s*1.52,.126,1.428],[s*2.49,.166,1.51]],wing)
+ const fin=new T.Shape()
+ fin.moveTo(1.17,.737);fin.lineTo(1.971,1.268);fin.lineTo(2.19,1.268);fin.lineTo(2.079,.712);fin.closePath()
+ put(new T.ExtrudeGeometry(fin,{depth:.046,bevelThickness:.009,bevelSize:.012,bevelSegments:2}),paint,s*.83,0,0).rotation.y=-pi/2
+ line(led,.014,[[s*.83,1.26,1.985],[s*.83,1.26,2.203],[s*.83,.796,2.1]])
+ line(led,.014,[[0,.445,2.373],[s*.398,.445,2.373],[s*.507,.568,2.37]])
+
+ }
+ }
+ // Tinted teardrop canopy and exposed roof spine.
+ function canopy(t,u){
+ let f=sin(pi*t)**.83,w=.55+.24*f,h=(jet?.565:.49)*f
+ return [u*w,.674+.061*t+h*(1-.25*u*u-.75*abs(u)**7),-1.277+(jet?2.76:2.93)*t]
+ }
+ surface(glass,48,36,(t,u)=>canopy(t,u*2-1))
+ for(let a of [-.81,.81])line(paint,.031,Array.from({length:19},(_,j)=>canopy(j/18,a)))
+ surface(paint,24,12,(t,u)=>{let [x,y,z]=canopy(.407+t*.222,(2*u-1)*.82);return [x,y+.012,z]})
+ for(let j=0;j<7;j++)bar(ink,0,.912-j*.025,1.298+.103*j,1.06,.034,.087).rotation.x=.21
+ if(jet){
+ bar(ink,0,1.213,2.071,1.71,.043,.194,tail)
+ bar(led,0,1.215,2.17,1.71,.019,.019,tail)
+ }else{
+ bar(ink,0,.945,2.092,2.037,.054,.26,tail).rotation.x=-.085
+ bar(paint,0,.967,2.192,2.05,.035,.057,tail)
+ bar(red,0,.933,2.228,.585,.016,.018,tail)
+ }
+ // Batch static geometry by finish within each independently animated assembly.
+ for(let p of [root,tail,...wings,...wheels,...wings.flatMap(w=>w.children.filter(v=>v.isGroup))]){
+ let groups=new Map()
+ for(let o of p.children.filter(v=>v.isMesh)){
+ if(!groups.has(o.material))groups.set(o.material,[])
+ groups.get(o.material).push(o)
+ }
+ for(let [m,parts] of groups){
+ let g=own(combineParts(parts));for(let o of parts){p.remove(o);o.geometry.dispose()}
+ let mesh=put(g,m,0,0,0,p);mesh.castShadow=mesh.receiveShadow=true
+ }
+ }
+}
+
 function vehicle(i,c,simple=false){
  if(simple&&i===0){i=2;c=factory[i]}
  let root=new T.Group(),wheels=[],wheelGroups={},dispose=[]
  function add(g,m,parent=root){
  let mesh=new T.Mesh(g,m);mesh.castShadow=m!==glassMat;mesh.receiveShadow=true;parent.add(mesh);return mesh
  }
- if(i===20){
+ if(i>=21){concept(root,c,i===22,wheels,dispose)}else if(i===20){
  for(let {g,m,wheel,loc} of bulls){
  let mat=wheel||m===glassMat?m:bullPaint(m,c)
  if(mat!==m)dispose.push(mat)
@@ -1187,6 +1336,7 @@ function highrise(x,y,z,w,d,rot,n){
  }
  box(0x838788,x,baseY+1.54,z,7,3,6,0,rot)
  if(floors>=3){box(0x74747a,x,baseY+8,z,.3,16,.3);box(0xff3216,x,baseY+16,z,.41,.41,.41)}
+ return baseY-y+17
 }
 function sidewalks(){
  for(let [i,line] of roadNet.entries()){
@@ -1255,7 +1405,8 @@ function districts(){
  if(!ok)continue
  let rot=Math.atan2(-dz,dx),w=15+random()*5,d=13+random()*4,f=2+Math.floor(random()*(distanceOut(x,z)>990?2:4)),height=f*4
  let y=altitude(x,z),m=pick([0,1]),n=density(x,z),skyscraper=n>.15&&random()<n*.71
- if(skyscraper){f=3;height=10;highrise(x,y,z,w,d,rot,n)}
+ let roof=height+5
+ if(skyscraper){f=3;height=10;roof=highrise(x,y,z,w,d,rot,n)}
  if(index>=55){
  if(abs(x)<487&&abs(z)<487)blockers.push([x,z,skyscraper?48:height])
  if(random()<.72){
@@ -1287,7 +1438,7 @@ function districts(){
  let aa=x+k*dx*w/2,bb=z+k*dz*w/2
  rail(aa-dz*d/2,bb+dx*d/2,aa+dz*d/2,bb-dx*d/2,.09)
  }
- register(obstacles,[x,z,w*.5,d*.5,dx,dz],17)
+ register(obstacles,[x,z,w*.5,d*.5,dx,dz,roof],21)
  }
  if(j%75===0)flush()
  }
@@ -2210,9 +2361,9 @@ const gate=new T.Mesh(new T.TorusGeometry(7,.48,8,48),new T.MeshBasicMaterial({c
 function select(id,n,fn){[...$(id).children].forEach((b,j)=>{b.classList.toggle('active',j===n);b.onclick=()=>fn(j)})}
 function choose(i,color){
  if(car)remove(car);idx=(i+fleet.length)%fleet.length
- let [name,type,v,c,w,l,h]=fleet[idx];paint=color??c;car=vehicle(idx,paint)
- $('num').textContent=String(idx+1).padStart(2,'0')+' / 21　 •　'+type
- $('name').textContent=name;$('spec').textContent=v+' km/h　 •　 '+Math.round(v*1.45)+' km/h with nitro'
+ let [name,type,v,c,w,l,h]=fleet[idx];paint=color??c;car=vehicle(idx,paint);stow()
+ $('num').textContent=String(idx+1).padStart(2,'0')+' / 23　 •　'+type
+ $('name').textContent=name;$('spec').textContent=v+' km/h　 •　 '+Math.round(v*1.45)+' km/h with nitro'+(idx===22?' · Fly in Free Roam':'')
  $('swatches').replaceChildren()
  for(let col of new Set([c,0xff4718,0xffc600,0x3ce9cd,0x4889ff,0xee50b4,0xffffff,0x242836])){
  let b=document.createElement('button');b.style.background='#'+col.toString(16).padStart(6,'0');b.title='Paint '+b.style.background;b.className=col===paint?'active':'';b.onclick=()=>choose(idx,col);$('swatches').append(b)}
@@ -2329,9 +2480,9 @@ function clear(){chase=arm=null;lastBlock=-10;rebound=0;contactUntil=-1;lastImpa
 let travel=0,spin=0,slip=0,loss=0,chain=0,driftSum=0,grace=0,prevSkid=null
 const wrap=a=>Math.atan2(sin(a),cos(a))
 function drivetrain(dt,gas,brake,hand,turn,paved){
- const v=abs(speed),wheelbase=fleet[idx][5]*.59,heavy=wheelbase>3.4,grip=paved?1:.60
+ const v=abs(speed),wheelbase=fleet[idx][5]*.59,heavy=wheelbase>3.4,tune=idx===21?1.73:idx===22?1.44:1,grip=(paved?1:.60)*tune
  const steerMax=clamp(.68/(1+v*.072),.075,.63)
- let steerAngle=steer*steerMax
+ let steerAngle=steer*steerMax*Math.sqrt(tune)
  let breakaway=hand&&v>6&&speed>0
  let throttleSlip=gas&&v>10&&abs(steer)>.56&&abs(slip)>.17
  let targetLoss=breakaway?1:throttleSlip?.79:gas&&abs(slip)>.21?.58:0
@@ -2339,14 +2490,14 @@ function drivetrain(dt,gas,brake,hand,turn,paved){
  // Let the front wheels turn out of a pinned contact while throttle is held.
  const wheelSpeed=time-lastBlock<.08&&v<.5&&(gas||brake)?(gas?1:-1)*3.25:speed
  const base=wheelSpeed*Math.tan(steerAngle)/wheelbase
- const sideLimit=(paved?23:12)/(v+2)
+ const sideLimit=tune*(paved?23:12)/(v+2)
  let wanted=clamp(base,-sideLimit,sideLimit)
  if(speed>0){
  const counter=steer*slip<0
  wanted+=loss*(steer*(counter?1.85:1.29)+slip*.68)*(heavy?.63:1)
  if(abs(slip)>.68)wanted-=Math.sign(slip)*(abs(slip)-.68)*4.8
  }
- spin+=(wanted-spin)*(1-Math.exp(-dt*(heavy?4.6:8.9)))
+ spin+=(wanted-spin)*(1-Math.exp(-dt*(heavy?4.6:8.9*Math.sqrt(tune))))
  heading=wrap(heading+spin*dt)
  let delta=wrap(heading-travel)
  let force=grip*(1-loss*.83)
@@ -2445,7 +2596,78 @@ function enableTouch(){
  })
 }
 
+// Vertical takeoff, altitude hold and precision landing. y remains terrain-relative.
+let flight='',cruise=0,wingSpan=0
+function stow(){
+ if(flight)until=0
+ flight='';wingSpan=0
+ if(car?.userData.wings)for(let w of car.userData.wings)w.visible=false
+ if(car?.userData.ao)car.userData.ao.visible=true
+}
+function landingClear(){
+ if(!onTarmac(x,z)||!valid(x,z)||traffic.some(t=>hypot(t.x-x,t.z-z)<5))return false
+ for(let s of [-1,1])for(let d of [-1,1]){
+ let a=x+2.15*s*sin(heading)+d*cos(heading),b=z-2.15*s*cos(heading)+d*sin(heading)
+ if(!valid(a,b)||abs(elevation(a,b)-elevation(x,z))>1)return false
+ }
+ for(let [a,b,u,v,r,,piece] of fences.get(key(x,z))||[]){
+ if(piece?.broken)continue
+ let t=clamp(((x-a)*u+(z-b)*v)/(u*u+v*v||1),0,1)
+ if(hypot(x-a-u*t,z-b-v*t)<2.45+r)return false
+ }
+ return true
+}
+function toggleFlight(){
+ if(idx!==22||state!=='play'||mode!==0)return
+ if(!flight){
+ flight='launch';cruise=145;resetSlide();air=vy=speed=rebound=0;chase=arm=null;say('Vertical takeoff')
+ }else if(flight==='landing'){
+ flight='launch';cruise=max(y,60);say('Climbing')
+ }else{
+ speed=0
+ if(!landingClear()){say('Find a clear road');return}
+ flight='landing';say('Landing')
+ }
+}
+$('fly').onclick=toggleFlight
+function flyStep(dt,brake){
+ let ground=elevation(x,z),height=ground+y
+ if(flight==='cruise'){
+ let climb=Number(!!(keys.KeyE||held.up))-Number(!!(keys.KeyQ||held.down))
+ cruise=clamp(cruise+climb*dt*60,26,320)
+ if(brake||keys.Space)speed=max(0,speed-65*dt)
+ speed=max(0,speed)
+ heading=wrap(heading+steer*dt*1.72/(1+speed*.006));travel=heading
+ let a=x+sin(heading)*speed*dt,b=z-cos(heading)*speed*dt
+ if(abs(a)>2315||abs(b)>2325){speed=0;say('Map edge • Turn back')}
+ else{
+ let roof=0
+ for(let [u,v,w,d,c=1,s=0,top=24] of obstacles.get(key(a,b))||[]){
+ if(abs((u-a)*c+(v-b)*s)<w+4&&abs((v-b)*c-(u-a)*s)<d+4)roof=max(roof,top+5)
+ }
+ if(roof>height-elevation(a,b)&&speed>0){speed=0;cruise=max(cruise,roof+4);say('Climbing above roof')}
+ else{x=a;z=b;cruise=max(cruise,roof)}
+ }
+ }else{speed=0;boost=false}
+ ground=elevation(x,z)
+ let land=flight==='landing'
+ if(land&&y<5&&!landingClear()){flight='launch';cruise=32;land=false;say('Landing area blocked')}
+ let goal=land?0:cruise
+ let desired=clamp((goal-(height-ground))*2.2,-56,65)
+ vy=mix(vy,desired,1-Math.exp(-dt*7))
+ y=max(flight==='cruise'?24:0,height-ground+vy*dt)
+ if(flight==='launch'&&y>=min(40,goal*.9)){flight='cruise';say('Green means clear to land')}
+ if(land&&y<.12){stow();vy=y=steer=0;resetSlide();say('Touchdown')}
+ wingSpan=clamp(wingSpan+(flight&&y>6?1:-1)*dt*2.2,0,1)
+ for(let w of car.userData.wings){w.visible=wingSpan>.01;w.scale.x=max(.01,wingSpan)}
+ advanceTraffic(dt);car.userData.ao.visible=y<.22
+ if(!flight){positionCar();return}
+ car.position.set(x,ground+y,z)
+ car.rotation.set(vy*.003,-heading,-steer*.49*wingSpan,'YXZ')
+}
+
 function start(){
+ stow()
  if(!ready)return
  clear();restoreRails();audio();screen('play');speed=heading=steer=y=vy=cp=best=air=finish=0;x=mode===3?103:mode===2?4:3;z=mode===3?270:60;boost=false;time=mode===1?-3:0;notice='';until=0
  course=mode===2?[[0,0],[-400,0],[-400,-300],[0,-300],[0,200],[300,200]]:[]
@@ -2463,6 +2685,7 @@ function start(){
 }
 $('go').onclick=$('retry').onclick=start;$('resume').onclick=()=>screen('play');$('back').onclick=()=>{clear();screen('menu');choose(idx,paint)}
 function reset(){
+ stow()
  chase=arm=null;lastBlock=-10;rebound=0;contactUntil=-1;{
  let near=Infinity,ang=0,bx=x,bz=z
  for(let line of roadNet)for(let j=1;j<line.length;j++){
@@ -2489,7 +2712,7 @@ onkeydown=e=>{
  if(k==='Escape')$('list').hidden=true
  else if($('list').hidden){if(k==='Enter')start();if(k==='ArrowLeft')choose(idx-1);if(k==='ArrowRight')choose(idx+1)}
  }else if(state==='play'){
- if(k==='Escape')screen('pause');if(k==='KeyR'&&time>=0)reset();if(k==='KeyC')view=(view+1)%3
+ if(k==='Escape')screen('pause');if(k==='KeyF'){e.preventDefault();toggleFlight()};if(k==='KeyR'&&time>=0)reset();if(k==='KeyC')view=(view+1)%3
  }else if(state==='pause'&&k==='Escape')screen('play')
 }
 onkeyup=e=>keys[e.code]=false;onblur=()=>{keys={};releasePads();if(state==='play'){screen('pause');mixAudio(0)}}
@@ -2930,12 +3153,13 @@ function update(dt){
  time+=dt;if(time<0)return
  let forward=(!held.brake&&(keys.KeyW||keys.ArrowUp||held.gas||held.nitro||held.drift)),reverse=keys.KeyS||keys.ArrowDown||held.brake,drift=keys.Space||held.drift
  boost=(keys.ShiftLeft||keys.ShiftRight||held.nitro)&&forward
- let limit=fleet[idx][2]/3.6*(boost?1.45:1),acc=boost?42:21
- if(rebound>0){rebound-=dt;speed*=Math.exp(-dt*1.1)}else if(forward)speed=min(max(speed,limit),speed+dt*(speed<0?48:acc));else if(reverse)speed-=dt*(speed>0?53:17);else speed*=Math.exp(-dt*.58)
+ let limit=fleet[idx][2]/3.6*(boost?1.45:1),acc=(boost?42:21)*(idx===21?1.75:idx===22?1.42:1)
+ if(rebound>0){rebound-=dt;speed*=Math.exp(-dt*1.1)}else if(forward)speed=min(max(speed,limit),speed+dt*(speed<0?48:acc));else if(reverse)speed-=dt*(speed>0?(idx===21?91:idx===22?72:53):17);else speed*=Math.exp(-dt*.58)
  if(speed>limit&&forward)speed=max(limit,speed-32*dt);speed=max(-24,speed)
  
  let turn=Number(!!(keys.KeyD||keys.ArrowRight||held.right))-Number(!!(keys.KeyA||keys.ArrowLeft||held.left))
- steer+=(turn-steer)*min(1,dt*12)
+ steer+=(turn-steer)*min(1,dt*(idx>=21?17:12))
+ if(flight){flyStep(dt,reverse);return}
  drivetrain(dt,forward,reverse,drift,turn,onTarmac(x,z))
  let dx=sin(travel)*speed*dt,dz=-cos(travel)*speed*dt
  moveBody(dx,dz)
@@ -3007,6 +3231,7 @@ function navigate(full=false){
 }
 let launch=4
 function spawnAt(i){
+ stow()
  mapTick=-10
  chase=arm=null;lastBlock=-10;rebound=0;contactUntil=-1;
  if(i===9){
@@ -3036,6 +3261,13 @@ function hudText(id,value){
  if(el.textContent!==label)el.textContent=label
 }
 function hud(){
+ $('flight').hidden=idx!==22||mode!==0
+ if(idx===22&&mode===0){
+ $('fly').classList.toggle('ready',flight==='cruise'&&landingClear())
+ hudText('fly',(mobile?'':'F  ')+(flight==='landing'?'Cancel':flight?'Land':'Fly'))
+ $('altKeys').hidden=!flight
+ hudText('heightRead',flight?Math.round(y)+' m':'')
+ }
  if(time<mapTick||time-mapTick>=.04||speed===0&&mapTick===time){navigate();mapTick=time}
  gate.visible=!!target;$('arrow').hidden=!target
  if(target){
@@ -3136,21 +3368,23 @@ function frame(now){
  // Sweep the arm from the driver out, then ease back to chase distance.
  let reach=d
  for(let i=.45;i<d+.45;i+=.45){
- if(!valid(x-min(i,d)*sin(look),z+min(i,d)*cos(look))){reach=max(.1,i-.68);break}
+ if(!flight&&!valid(x-min(i,d)*sin(look),z+min(i,d)*cos(look))){reach=max(.1,i-.68);break}
  }
  arm=arm==null?reach:min(reach,arm+(reach-arm)*(1-Math.exp(-stepTime*5.8)))
  height+=min(1.28,(d-arm)*.28);d=arm
  }else arm=null
  let px=x-d*sin(look),pz=z+d*cos(look),cy=altitude(x,z)
- let incline=orientation(x,z,look)[0]
- cam.position.set(px,max(altitude(px,pz)+1.12,height+y+cy-d*Math.tan(incline)),pz);cam.lookAt(x+sin(look)*11,y+cy+h*.5+11*Math.tan(incline),z-cos(look)*11);let goal=(boost?78:66)+(mobile&&cam.aspect<1?10:0)
+ let incline=flight?-(mobile&&cam.aspect>1?.22:.33)*wingSpan:orientation(x,z,look)[0]
+ if(flight&&d>0){d+=wingSpan*3;height+=wingSpan*(mobile&&cam.aspect>1?.45:1.3)}
+ cam.position.set(px,max(altitude(px,pz)+1.12,height+y+cy-d*Math.tan(incline)),pz);cam.lookAt(x+sin(look)*11,y+cy+h*.5+11*Math.tan(incline)-(flight&&mobile&&cam.aspect>1?2.6*wingSpan:0),z-cos(look)*11);let goal=(boost?78:66)+(mobile&&cam.aspect<1?10:0)
  cam.fov=cam.fov<60?goal:mix(cam.fov,goal,1-Math.exp(-stepTime*9));hud()
  }
  lens.emissiveIntensity=keys.KeyS||keys.Space||held.brake||held.drift?2.8:.38;if(state==='photo')pose();streaks.visible=state!=='menu'
  rainFrame(now*.001);spray();rubberFX();impacts();if(state==="play")debrisStep(stepTime)
  for(let {o,axis,i} of signals)o.visible=green(axis)===!!i;walk();showTraffic(state==='play'?stepTime:0);for(let d of drivers){d.m.visible=hypot(x-d.m.position.x,z-d.m.position.z)<205;if(d.m.visible)animateTraffic(d.m,d.v,false,state==='play'?stepTime:0)}
  mixAudio(stepTime)
- if(state==='play')for(let w of car.userData.wheels){w.rotation.order='YXZ';w.rotation.x-=speed*Math.min(.05,stepTime)/Math.max(.21,w.position.y);w.rotation.y=w.position.z<0?-steer*.31:0}
+ if(state==='play'&&!flight)for(let w of car.userData.wheels){w.rotation.order='YXZ';w.rotation.x-=speed*Math.min(.05,stepTime)/Math.max(.21,w.position.y);w.rotation.y=w.position.z<0?-steer*.31:0}
+ if(idx===21)car.userData.tail.position.y=state==='menu'?0:clamp((abs(speed)-18)/60,0,1)*.14
  fillLight();lamps();lighting(car.position.x,car.position.z);wind.value=sea.uniforms.clock.value=now*.001;cam.updateProjectionMatrix();sky.position.copy(cam.position);draw();if(!ready){ready=true;$('splash').hidden=true}requestAnimationFrame(frame)
 }
-enableTouch();initOptions();prepareAuto();let ready=false;Promise.all(pending).then(()=>{mapSelect(0);setMode(0);choose(20);requestAnimationFrame(frame)})
+enableTouch();initOptions();prepareAuto();let ready=false;Promise.all(pending).then(()=>{mapSelect(0);setMode(0);choose(21);requestAnimationFrame(frame)})

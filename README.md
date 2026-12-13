@@ -2,7 +2,13 @@
 
 [Play on GitHub Pages](https://someshfengde.github.io/bayshift-open-roads/)
 
-A single-player Three.js driving game with 21 unlocked vehicles, two city variants, and more than 100 km of roads. Explore the coast, take on a circuit race, pick up fares, or practice stunts and drifting. Use Settings to change the weather, graphics, and sound.
+A single-player Three.js driving game with 23 unlocked vehicles, two city variants, and more than 100 km of roads. Explore the coast, take on a circuit race, pick up fares, or practice stunts and drifting. Use Settings to change the weather, graphics, and sound.
+
+## Concept cars
+
+The garage opens on the Apex R1. Its top speed is 520 km/h or 754 km/h with nitro. It has the strongest grip, acceleration and brakes in the garage. Use the handbrake for a deliberate slide.
+
+Select the next car, Stratos VT, and start Free Roam. Press F or tap Fly for vertical takeoff. Use the driving controls to steer and accelerate. Hold E to climb or Q to descend, or use the on-screen arrows. Brake to hover. When Land turns green over a clear road, press F or tap Land for automatic touchdown. Reset returns you to a road. The Stratos stays in driving mode during timed events.
 
 ## Phone and tablet
 
@@ -48,4 +54,5 @@ This updates `docs/index.html` for Pages and writes a single offline `BayShift.h
 
 - [Three.js](https://threejs.org/) is distributed under the MIT license. See [the bundled notice](src/credits.html).
 - [Lamborghini Aventador by Arion Digital](https://sketchfab.com/3d-models/lamborghini-aventador-888e37a3641d4f7b94bc1a39396e2441) and [Ferrari 458 Italia by vicent091036](https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6) are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Their geometry, paint, materials and wheels have been adapted for gameplay.
+- Apex R1 and Stratos VT are original procedural models built for BayShift.
 - Other vehicle models come from [Mint](https://mint.gg/free-3d-car-models). Environment textures and lighting assets come from [Poly Haven](https://polyhaven.com/license).

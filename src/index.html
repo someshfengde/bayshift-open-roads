@@ -196,7 +196,7 @@ body.tuning #menu,body.tuning #end,body.tuning #sound,body.tuning #options,body.
 </style><div id=splash><h1>BAY<em>SHIFT</em></h1><small>Lighting the waterfront…</small></div><canvas id=view></canvas>
 <section id=menu><div><small class=mint>/// &nbsp; GRAND TOUR</small><h1>BAY<em>SHIFT</em></h1></div>
 <div><small id=num></small><h2 id=name></h2><div id=spec></div></div>
-<div class=row><button id=prev aria-label="Previous vehicle">❮</button><button id=garage>All 21 vehicles</button><button id=next aria-label="Next vehicle">❯</button></div>
+<div class=row><button id=prev aria-label="Previous vehicle">❮</button><button id=garage>All 23 vehicles</button><button id=next aria-label="Next vehicle">❯</button></div>
 <div class=row id=swatches></div>
 <div class=row id=city><button>Sunset Bay</button><button>Crown Quay</button></div>
 <div class=row id=modes><button>Free roam</button><button>Race</button><button>Cab run</button><button>Stunts</button><button>Drift</button></div>
@@ -204,8 +204,17 @@ body.tuning #menu,body.tuning #end,body.tuning #sound,body.tuning #options,body.
 <div class="row trafficControls"><button class=density>Traffic</button><button class=pace>Pace</button></div><p id=hint></p><button id=go>DRIVE <span style="float:right">➜</span></button>
 <small class=mint>✓ All upgrades maxed &nbsp; / &nbsp; ∞ Nitro</small>
 <div id=keys>WASD / Arrows &nbsp; Drive &nbsp; · &nbsp; Shift &nbsp; Boost &nbsp; · &nbsp; Space &nbsp; Handbrake &nbsp; · &nbsp; Esc &nbsp; Pause</div>
-<aside hidden id=list><button style="float:right" id=close>Close ✕</button><small class=mint>21 / 21 unlocked</small><h2>Choose your ride</h2><div id=cars></div></aside></section>
-<section id=hud hidden><nav id=touchBar aria-label="Drive controls">
+<aside hidden id=list><button style="float:right" id=close>Close ✕</button><small class=mint>23 / 23 unlocked</small><h2>Choose your ride</h2><div id=cars></div></aside></section>
+<style>
+#flight{position:absolute;top:10%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:6px;pointer-events:auto;font-weight:bold}
+#flight button{background:#061626dc;border:1px solid #8fffe8;color:#9cffe9;padding:10px 14px;font-size:13px;touch-action:none}
+#altKeys{display:flex;gap:4px}#heightRead{font:700 13px monospace;color:white;text-shadow:0 1px 4px black;white-space:nowrap}
+.touch #flight{top:calc(var(--top) + 53px);left:auto;right:var(--right);transform:none}
+.touch #flight button{height:43px;min-width:44px;padding:5px 9px}
+.touch #altKeys span{display:none}#flight button.down,#flight #fly.ready{background:#86fddd;color:#071623}
+@media(max-width:500px){.touch #flight{top:calc(var(--top) + 59px)}}
+</style>
+<section id=hud hidden><div hidden id=flight><div id=heightRead></div><button id=fly>Fly</button><div id=altKeys hidden><button data-pad=down aria-label="Descend"><span>Q </span>↓</button><button data-pad=up aria-label="Climb"><span>E </span>↑</button></div></div><nav id=touchBar aria-label="Drive controls">
 <button id=resetCar aria-label="Reset car"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg></button>
 <button id=switchCam aria-label="Change driving view"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="13" height="14" rx="3"/><path d="m15 10 7-4v12l-7-4z"/></svg></button>
 <button id=photoMode aria-label="Photo mode"><svg viewBox="0 0 24 24"><path d="M2 7h5l2-3h6l2 3h5v13H2z"/><circle cx="12" cy="13" r="4"/></svg></button>
@@ -223,4 +232,4 @@ body.tuning #menu,body.tuning #end,body.tuning #sound,body.tuning #options,body.
 </div>
 <div id=driftRead></div><div id=task></div><div id=help>O &nbsp; Settings　 H &nbsp; Weather　 T &nbsp; Traffic　 Y &nbsp; Pace　 G &nbsp; Map　 P &nbsp; Photo　 C &nbsp; Camera　 R &nbsp; Reset　 M &nbsp; Sound　 Esc &nbsp; Pause</div><div id=arrow>⬆</div><div id=message></div><canvas id=map width=360 height=360></canvas><div id=speed><strong id=vel>0</strong> KM/H<br><small class=mint id=boost>SHIFT • ∞ NITRO</small></div></section>
 <section id=end hidden><small class=mint id=result></small><h2 id=title></h2><div class="row trafficControls"><button class=density>Traffic</button><button class=pace>Pace</button></div><button id=pauseOptions>Settings</button><button id=resume>Resume</button><button id=retry>Restart</button><button id=back>Return to garage</button></section><button id=sound>Sound on</button>
-<div hidden id=photoBtns><button aria-label="Zoom out" id=zoomMinus>−</button><button aria-label="Zoom in" id=zoomPlus>+</button><button id=leavePhoto>Resume</button></div><div hidden id=photo>Drag to orbit　 Scroll to zoom　 P to resume</div><div id=region hidden><canvas id=atlas width=1800 height=1800></canvas><div><small class=mint>BayShift　/　Grand Tour</small><h2>World map</h2><div id=travel></div><button id=atlasBack>G　 Resume</button><div id=credits><a href="https://sketchfab.com/3d-models/lamborghini-aventador-888e37a3641d4f7b94bc1a39396e2441" target="_blank">Lamborghini Aventador</a> by Arion Digital · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Adapted paint, proportions and wheels. Ferrari 458 Italia by <a href="https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6" target="_blank">vicent091036</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank">CC BY 4.0</a>. Adapted geometry, materials and wheel rig. Other vehicles from <a href="https://mint.gg/free-3d-car-models" target="_blank">Mint</a>. Textures from <a href="https://polyhaven.com" target="_blank">Poly Haven</a>.</div></div></div><script>
+<div hidden id=photoBtns><button aria-label="Zoom out" id=zoomMinus>−</button><button aria-label="Zoom in" id=zoomPlus>+</button><button id=leavePhoto>Resume</button></div><div hidden id=photo>Drag to orbit　 Scroll to zoom　 P to resume</div><div id=region hidden><canvas id=atlas width=1800 height=1800></canvas><div><small class=mint>BayShift　/　Grand Tour</small><h2>World map</h2><div id=travel></div><button id=atlasBack>G　 Resume</button><div id=credits><a href="https://sketchfab.com/3d-models/lamborghini-aventador-888e37a3641d4f7b94bc1a39396e2441" target="_blank">Lamborghini Aventador</a> by Arion Digital · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Adapted paint, proportions and wheels. Ferrari 458 Italia by <a href="https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6" target="_blank">vicent091036</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank">CC BY 4.0</a>. Adapted geometry, materials and wheel rig. Apex R1 and Stratos VT are original BayShift models. Other vehicles from <a href="https://mint.gg/free-3d-car-models" target="_blank">Mint</a>. Textures from <a href="https://polyhaven.com" target="_blank">Poly Haven</a>.</div></div></div><script>
