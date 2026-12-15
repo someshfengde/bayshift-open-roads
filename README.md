@@ -10,11 +10,17 @@ The garage opens on the Apex R1. Its top speed is 520 km/h or 754 km/h with nitr
 
 Select the next car, Stratos VT, and start Free Roam. Press F or tap Fly for vertical takeoff. Use the driving controls to steer and accelerate. Hold E to climb or Q to descend, or use the on-screen arrows. Brake to hover. When Land turns green over a clear road, press F or tap Land for automatic touchdown. Reset returns you to a road. The Stratos stays in driving mode during timed events.
 
+## Street interactions
+
+Hold J or the horn button to sound the horn. Drivers check for space before moving aside. They also watch for vehicles crossing their path and slow down when closing in on a slower car. Pedestrians may step away from an approaching vehicle.
+
+Light impacts knock pedestrians down temporarily. Severe impacts can be fatal, without gore. Trees fall when hit and take some speed off the car. Restarting a drive restores the trees and pedestrians. Stunt ramps appear only in the Stunts event.
+
 ## Phone and tablet
 
 Landscape gives you the widest view of the road. Hold an arrow to steer with your left thumb. Use your right thumb to drive. Slide from Gas to Nitro for a boost, or to Drift to engage the handbrake with throttle. Hold Brake to stop and reverse.
 
-Tap the minimap to open the world map. Free roam offers nine fast-travel stops. The top buttons reset the car, switch cameras, open photo mode, and pause. Pause to adjust traffic and settings.
+Tap the minimap to open the world map. Free roam offers nine fast-travel stops. The top buttons sound the horn, reset the car, switch cameras, open photo mode, and pause. Pause to adjust traffic and settings.
 
 ## Keyboard
 
@@ -23,6 +29,7 @@ Tap the minimap to open the world map. Free roam offers nine fast-travel stops. 
 | Drive, steer, brake and reverse | WASD or arrow keys |
 | Nitro | Shift with throttle |
 | Handbrake | Space |
+| Sound horn | J |
 | Settings, cycle weather, mute | O, H, M |
 | Traffic density and pace | T, Y |
 | Map and fast travel | G then 1–9 in free roam |

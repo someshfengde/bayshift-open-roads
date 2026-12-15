@@ -152,6 +152,109 @@ function rockCollider(a,b,w,h,d,angle){
  let r=min(w,d)*.42,l=abs(w-d)*.39,dx=w>d?cos(angle):sin(angle),dz=w>d?-sin(angle):cos(angle)
  rail(a-l*dx,b-l*dz,a+l*dx,b+l*dz,r,null,max(.5,h*.48))
 }
+// Bind a tree's collision and render instances after spatial batching.
+const trees=new Map(),fallen=[],falling=[]
+const treeKey=(a,b)=>Math.round(Math.fround(a)*100)*1000000+Math.round(Math.fround(b)*100)
+function trunkAt(a,b){
+ let id=treeKey(a,b),tree=trees.get(id)
+ if(!tree){
+ tree={tree:true,a,b,slots:[],broken:false}
+ trees.set(id,tree);rail(a,b,a,b,.245,tree,5)
+ }
+ return tree
+}
+function bindTrees(){
+ for(let m of world.children){
+ if(!m.isInstancedMesh)continue
+ let g=m.geometry,leaf=plants.indexOf(g),isTree=leaf>=3||g===bark||g===frond||firs.includes(g)
+ if(!isTree&&g!==cube&&leaf!==2)continue
+ let arr=m.instanceMatrix.array
+ for(let i=0;i<m.count;i++){
+ let j=i*16,a=arr[j+12],b=arr[j+14]
+ let t=trees.get(treeKey(a,b))
+ if(!t&&isTree)t=trunkAt(a,b)
+ if(!t||!isTree&&arr[j+13]>1.8)continue
+ t.slots.push([m,i])
+ }
+ }
+}
+function fell(t){
+ if(t.broken)return
+ t.broken=true;t.start=time;t.floor=altitude(t.a,t.b)
+ t.axis=new V(-cos(travel),0,-sin(travel)).multiplyScalar(Math.sign(speed)||1)
+ for(let slot of t.slots){let [m,i]=slot;slot[2]=new T.Matrix4();m.getMatrixAt(i,slot[2])}
+ fallen.push(t);falling.push(t)
+ crashSound('wood',max(6,abs(speed)*.6));speed*=.91
+}
+const pivot=new T.Matrix4(),sway=new T.Matrix4(),localTree=new T.Matrix4(),treePart=new T.Matrix4()
+function putTree(t,restore){
+ for(let [m,i,original] of t.slots){
+ m.setMatrixAt(i,restore?original:treePart.multiplyMatrices(pivot,original))
+ m.instanceMatrix.addUpdateRange(i*16,16);m.instanceMatrix.needsUpdate=true
+ }
+}
+function treeStep(){
+ for(let j=falling.length-1;j>=0;j--){
+ let t=falling[j],age=time-t.start,k=clamp(age/.68,0,1)
+ let angle=1.51*(k*.32+k*k*.68)-.09*sin(clamp((age-.68)*6,0,pi))
+ pivot.makeTranslation(t.a,t.floor-2*smooth(2,4,age),t.b)
+ pivot.multiply(sway.makeRotationAxis(t.axis,angle))
+ let scale=1-smooth(2.4,4,age)
+ pivot.multiply(sway.makeScale(scale,scale,scale)).multiply(localTree.makeTranslation(-t.a,-t.floor,-t.b))
+ putTree(t,false)
+ if(age>=4)falling.splice(j,1)
+ }
+}
+function restoreTrees(){
+ for(let t of fallen){t.broken=false;putTree(t,true)}
+ fallen.length=falling.length=0
+}
+
+// The horn uses a pair of detuned reeds through the existing effects mixer.
+let hornUntil=-1,hornSound=null
+function honk(){
+ if(state!=='play')return
+ hornUntil=time+.24
+ if(!sound||!mixBus||hornSound)return
+ let g=ctx.createGain(),now=ctx.currentTime
+ g.gain.setValueAtTime(0,now);g.gain.linearRampToValueAtTime(.105,now+.022);let tone=ctx.createBiquadFilter()
+ tone.type='lowpass';tone.frequency.value=1850;g.connect(tone);tone.connect(mixBus.fx)
+ let low=idx>=16&&idx<=18,notes=low?[174,219]:idx>=20?[409,514]:[346,436]
+ let pair=notes.map(hz=>{
+ let o=ctx.createOscillator();o.type='sawtooth';o.frequency.setValueAtTime(hz*.97,now);o.frequency.exponentialRampToValueAtTime(hz,now+.035)
+ o.connect(g);o.start();return o
+ })
+ hornSound={g,pair,tone}
+}
+function releaseHorn(){
+ if(!hornSound)return
+ let {g,pair,tone}=hornSound,now=ctx.currentTime
+ g.gain.setTargetAtTime(0,now,.018)
+ for(let o of pair)o.stop(now+.12)
+ pair[0].onended=()=>{g.disconnect();tone.disconnect()}
+ hornSound=null
+}
+function sounding(){return state==='play'&&(time<hornUntil||keys.KeyJ||held.horn)}
+function giveRoom(t){
+ if(y>2||t.moveUntil>time+.8||abs(t.x-x)>62||abs(t.z-z)>62)return
+ let a=t.x-x,b=t.z-z,lead=a*sin(heading)-b*cos(heading),side=a*cos(heading)+b*sin(heading)
+ if(lead<2||lead>62||abs(side)>4.4||abs(cos(t.rot-heading))<.8)return
+ let dir=cos(t.rot-heading)>0?1:-1
+ let u=cos(t.rot),v=sin(t.rot)
+ let tx=t.x+u*1.95,tz=t.z+v*1.95
+ for(let d of [0,6,13]){
+ let xx=tx+v*d,zz=tz-u*d
+ if(!valid(xx,zz)||!onTarmac(xx,zz))return
+ for(let [a,b,dx,dz,r,,piece] of fences.get(key(xx,zz))||[]){
+ if(piece?.broken)continue
+ let t=clamp(((xx-a)*dx+(zz-b)*dz)/(dx*dx+dz*dz||1),0,1)
+ if(hypot(xx-a-dx*t,zz-b-dz*t)<r+1.25)return
+ }
+ }
+ for(let other of localCars)if(other!==t&&abs(other.x-tx)<5&&abs(other.z-tz)<5&&hypot(other.x-tx,other.z-tz)<4.6)return
+ t.moveUntil=time+2.6;t.margin=dir>0?1.92:1.3
+}
+
 function shape(g,color,x,y,z,w,h,d,rx=0,ry=0,rz=0){
  if(!group&&g===outcrop)rockCollider(x,z,w,h,d,ry)
  if(group){let m=new T.Mesh(g,new T.MeshStandardMaterial({color,roughness:.4}));m.position.set(x,y,z);m.rotation.set(rx,ry,rz);m.scale.set(w,h,d);m.castShadow=m.receiveShadow=true;group.add(m);return m}
@@ -219,7 +322,7 @@ function reflect(){
 const stoneMaterial=new T.MeshStandardMaterial({map:stoneMap,roughness:.77,color:0x928d81})
 const paintedSteel=new T.MeshStandardMaterial({map:rust,roughness:.51,metalness:.43,color:0xb7cbd3})
 const litSteel=new T.MeshBasicMaterial({color:new T.Color(7,3.7,1.25)})
-let roadMat=new T.MeshStandardMaterial({color:0x888b93,map:imageMap(1),roughnessMap:imageMap(3,true),roughness:.82,normalMap:imageMap(2,true),normalScale:new T.Vector2(.43,.43)}),paveMat=stoneMaterial
+let roadMat=new T.MeshStandardMaterial({color:0x888b93,map:imageMap(1),roughnessMap:imageMap(3,true),roughness:.82,normalMap:imageMap(2,true),normalScale:new T.Vector2(.235,.235)}),paveMat=stoneMaterial
 function indirect(m,kind='ordinary'){
  m.customProgramCacheKey=()=>kind
  m.onBeforeCompile=s=>{
@@ -256,7 +359,7 @@ function indirect(m,kind='ordinary'){
   float puddle=1.-smoothstep(.22,.585,patchiness+.35*shift.x);
   float facing=clamp(dot(normalize(cameraPosition-wp),vec3(0.,1.,0.)),0.,1.);
   float f=.045+.75*pow(1.-facing,4.);
-  float wet=clamp(wetness*(.29+1.11*puddle)+max(0.,wetness-.67),0.,1.);
+  float wet=clamp(wetness*(.44+.67*puddle)+max(0.,wetness-.67),0.,1.);
   vec2 lane=abs(mod(wp.xz+50.,100.)-50.);
   vec2 distanceToTracks=abs(mod(lane,6.)-3.);
   float track=lane.x<lane.y?distanceToTracks.x:distanceToTracks.y;
@@ -389,7 +492,7 @@ const post=new T.ShaderMaterial({
 })
 const quad=new T.Mesh(new T.PlaneGeometry(2,2),post);quad.frustumCulled=false;quadScene.add(quad)
 const clip=[new T.Plane(new V(0,1,0),-.035)]
-let localObjects=[]
+let localObjects=[],mirrorSkip=[]
 function draw(){
  let far=distanceOut(cam.position.x,cam.position.z)
  for(let [o,a,b,r] of localObjects)o.visible=abs(cam.position.x-a)<r&&abs(cam.position.z-b)<r
@@ -405,12 +508,16 @@ function draw(){
  mirrorCam.copy(cam);cam.getWorldDirection(camDir);camDir.y*=-1;mirrorCam.position.y*=-1;mirrorCam.lookAt(camDir.add(mirrorCam.position))
  renderer.shadowMap.autoUpdate=false
  if(far<700||abs(cam.position.z+100)<265){renderer.clippingPlanes=clip;ground.forEach(o=>o.visible=false)
- const omitted=[]
+ const omitted=mirrorSkip;omitted.length=0
  if(options.quality<2){
- for(let [o,u,v,r] of periphery)if(o.visible&&(o.userData.tier<2||o.userData.tier===4||o.material===landMat&&abs(u-cam.position.x)+abs(v-cam.position.z)>650)){
+ for(let [o,u,v,r] of periphery)if(o.visible&&(o.userData.tier<3||o.userData.tier===4||o.userData.tier===5||o.userData.tier===3&&hypot(u-cam.position.x,v-cam.position.z)>r-370||o.material===landMat&&abs(u-cam.position.x)+abs(v-cam.position.z)>650)){
  o.visible=false;omitted.push(o)
  }
- for(let {m,t} of pool)if(m.visible&&t.range>105**2){m.visible=false;omitted.push(m)}
+ for(let {m,t} of pool)if(m.visible){
+ if(t.range>78**2){m.visible=false;omitted.push(m)}
+ else if(t.range>32**2&&m.userData.trim.visible){m.userData.trim.visible=false;omitted.push(m.userData.trim)}
+ }
+ if(walkers.visible){walkers.visible=false;omitted.push(walkers)}
  }
  renderer.setRenderTarget(mirrored);renderer.render(scene,mirrorCam)
  for(let o of omitted)o.visible=true
@@ -803,28 +910,92 @@ function residents(){
  }
 }
 const skinTone=new T.Color()
+const footPaths=new Map()
+function indexCrowd(){
+ footPaths.clear()
+ for(let p of crowd){
+ let [u,v]=p.path[p.path.length>>1]
+ register(footPaths,[u,v,p],40)
+ }
+}
+function walkPose(p){
+ let path=p.path,span=path.length-1,q=(p.phase+max(0,time)*abs(p.pace)/3)%(2*span),pos=q>span?2*span-q:q
+ let j=min(span-1,Math.floor(pos)),[u,v]=path[j],[cx,cz]=path[j+1]
+ p.x=mix(u,cx,pos-j);p.z=mix(v,cz,pos-j);p.angle=Math.atan2(cx-u,cz-v)+(q>span?pi:0)
+ if(p.dodgeUntil>time){
+ let s=smooth(0,.35,2.4-(p.dodgeUntil-time))*smooth(0,.75,p.dodgeUntil-time)
+ p.x+=p.avoidX*s;p.z+=p.avoidZ*s
+ }
+}
+function streetContact(oldX,oldZ){
+ if(y>1.45||flight)return
+ let nearby=footPaths.get(key(x,z))
+ if(!nearby)return
+ let u=sin(heading),v=-cos(heading),l=fleet[idx][5]*.5,w=fleet[idx][4]*.5+.22
+ let dist=(x-oldX)*u+(z-oldZ)*v
+ for(let entry of nearby){
+ let p=entry[2]
+ if(p.down||time<p.safeUntil)continue
+ walkPose(p)
+ let dx=p.x-x,dz=p.z-z,along=dx*u+dz*v,side=dx*(-v)+dz*u
+ if(abs(side)<w&&along>=-l-.18-max(0,dist)&&along<=l+.18-min(0,dist)&&abs(speed)>1.2){
+ let force=abs(speed),dir=Math.sign(speed)
+ p.down={at:time,a:p.x,b:p.z,ang:heading+(dir>0?0:pi),dead:force>=12.5,range:clamp(force*.17,.85,6),side:Math.sign(side||1)}
+ p.dodgeUntil=0;speed*=.96;crashSound('wood',min(12,force*.35));continue
+ }
+ if(p.dodgeUntil>time||abs(side)>4.2||abs(along)>21)continue
+ if(sounding()||speed>6&&along>l&&along<speed*.72+l){
+ let k=Math.sign(side||1)*1.75
+ if(valid(p.x-v*k,p.z+u*k)){p.avoidX=-v*k;p.avoidZ=u*k;p.dodgeUntil=time+2.4}
+ }
+ }
+}
+function resetCrowd(){
+ for(let p of crowd){p.down=null;p.dodgeUntil=p.safeUntil=0}
+}
+
 function walk(){
  let n=0
+ if(cam.position.y>145){walkers.visible=false;return}
  for(let p of crowd){
- if(abs(p.a+50-cam.position.x)>148||abs(p.b+50-cam.position.z)>148)continue
- let path=p.path,span=path.length-1,q=(p.phase+max(0,time)*abs(p.pace)/3)%(2*span),pos=q>span?2*span-q:q
- let j=min(span-1,Math.floor(pos)),[u,v]=path[j],[cx,cz]=path[j+1],a=mix(u,cx,pos-j),b=mix(v,cz,pos-j)
- if((a-cam.position.x)**2+(b-cam.position.z)**2>86**2||n>4750)continue
- let ang=Math.atan2(cx-u,cz-v)+(q>span?pi:0),s=sin(ang),c=cos(ang),f=p.scale,t=time*abs(p.pace)*4.65+p.phase,bob=.025*cos(2*t)
+ if(abs(p.a-cam.position.x)>126||abs(p.b-cam.position.z)>126)continue
+ let hit=p.down,angle=0,hop=0
+ if(hit&&!hit.dead&&time-hit.at>3.1){hit=p.down=null;p.safeUntil=time+1.5}
+ if(!hit)walkPose(p)
+ let a=p.x,b=p.z,ang=p.angle
+ if(hit){
+ let age=max(0,time-hit.at),f=1-(1-clamp(age/.65,0,1))**2,rise=hit.dead?0:smooth(2.1,3.1,age)
+ let dist=hit.range*f*(1-rise)
+ angle=pi*.5*(1-rise)*smooth(0,.54,age)
+ hop=sin(pi*clamp(age/.64,0,1))*min(.79,hit.range*.17)
+ ang=hit.ang
+ a=hit.a+dist*(sin(ang)+hit.side*.42*cos(ang));b=hit.b+dist*(-cos(ang)+hit.side*.42*sin(ang))
+ }
+ let dist2=(a-cam.position.x)**2+(b-cam.position.z)**2
+ if(dist2>86**2||n>4750)continue
+ let detail=dist2<43**2||options.quality>=2
+ let s=sin(ang),c=cos(ang),f=p.scale,t=hit?.18:time*abs(p.pace)*4.65+p.phase,bob=.025*cos(2*t)
+ let ca=cos(angle),sa=sin(angle),floor=altitude(a,b)+(hit&&onTarmac(a,b)?.10:.24)+hop+.20*sa
  function limb(color,l,h,d,w,r,z,rot=0){
- base.position.set(a+f*(c*l+s*d),.24+h*f,b+f*(-s*l+c*d))
- base.rotation.set(rot,ang,0,'YXZ');base.scale.set(w*f,r*f,z*f);base.updateMatrix()
+ let forward=d*ca-h*sa
+ base.position.set(a+f*(c*l+s*forward),floor+(h*ca+d*sa)*f,b+f*(-s*l+c*forward))
+ base.rotation.set(rot-angle,ang,0,'YXZ');base.scale.set(w*f,r*f,z*f);base.updateMatrix()
  walkers.setMatrixAt(n,base.matrix);walkers.setColorAt(n++,skinTone.setHex(color))
  }
  limb(p.pants,0,.91+bob,0,.176,.15,.119)
  limb(p.jacket,0,1.205+bob,0,.205,.337,.141)
- limb(p.skin,0,1.505+bob,.019,.066,.1,.069)
+ if(detail)limb(p.skin,0,1.505+bob,.019,.066,.1,.069)
  limb(p.skin,0,1.648+bob,.037,.099,.132,.107)
  limb(p.hair,0,1.715+bob,.01,.108,.098,.118)
- limb(p.skin,0,1.637+bob,.143,.023,.031,.026)
+ if(detail)limb(p.skin,0,1.637+bob,.143,.023,.031,.026)
  if(p.bag)limb(0x5a4839,0,1.22+bob,-.15,.167,.228,.095)
  for(let sign of [-1,1]){
  let swing=sin(t)*sign,thigh=-swing*.47-.12,shin=thigh+.19+.47*max(0,sign*cos(t)),knee=.91+bob-.43*cos(thigh),d=-.43*sin(thigh)
+ if(!detail){
+ limb(p.pants,sign*.092,.5+bob,-.37*sin(thigh),.082,.49,.087,thigh)
+ limb(p.jacket,sign*.202,1.13+bob,swing*.1,.073,.326,.081,swing*.36)
+ continue
+ }
  limb(p.pants,sign*.093,.91+bob-.213*cos(thigh),d*.5,.086,.269,.099,thigh)
  limb(p.pants,sign*.093,knee-.21*cos(shin),d-.21*sin(shin),.069,.251,.078,shin)
  limb(0x222124,sign*.093,max(.05,knee-.43*cos(shin)),d-.43*sin(shin)+.049,.074,.065,.145)
@@ -1259,7 +1430,7 @@ function streetDetails(){
  if(k%14===4&&random()>.35){
  box(0x303a47,x,.55,z,1.45,.76,3.78,0,rot)
  sprout(x,.87,z,2,1.32);sprout(x,.9,z,3,6+random()*4)
- rail(x-dx*1.22,z-dz*1.22,x+dx*1.22,z+dz*1.22,.71,null,.98);rail(x,z,x,z,.21)
+ rail(x-dx*1.22,z-dz*1.22,x+dx*1.22,z+dz*1.22,.71,trunkAt(x,z),.98)
  }
  }
  }
@@ -1390,7 +1561,7 @@ function districts(){
  let xx=u+dz*sign*2,zz=v-dx*sign*2
  if(!alpine(xx,zz)&&!seaside(xx,zz)&&!farm(xx,zz)&&!onTarmac(xx,zz)&&flat(xx,zz)>12&&random()<(index>=26?.8:.36)){
  sprout(xx,altitude(xx,zz)-.21,zz,h>50?5:3+j%2,6+random()*7)
- rail(xx,zz,xx,zz,.22)
+ trunkAt(xx,zz)
  }}
  if(sin(a*.044)+cos(b*.066)+random()>.1){
  if(random()<.13)sprout(u,h-.18,v,2,.68+random()*1.18)
@@ -1555,7 +1726,7 @@ function pineAt(a,b,h){
 
  let w=h*(.77+.48*random())
  shape(pick(firs),pick([0xd5eae3,0xadd1c9,0xeef0c2,0xb3cbb1]),a,y-.25,b,w,h,w,0,random()*pi)
- rail(a,b,a,b,.22)
+ trunkAt(a,b)
 }
 function ridges(){
  let pts=[],idx=[],colors=[],uv=[]
@@ -1716,7 +1887,7 @@ function cypress(x,z,h){
  let y=altitude(x,z)
  shape(bark,0x684437,x,y+1.3,z,.29,3,.29)
  for(let j=0;j<3;j++)shape(plants[3],0x869f74,x,y+h*.44,z,h*.28,h,1,0,j*1.047)
- rail(x,z,x,z,.2)
+ trunkAt(x,z)
 }
 const stripeBalloon=texture(512,256,(p,w,h)=>{
  for(let i=0;i<16;i++){
@@ -1837,7 +2008,7 @@ function seafront(){
  let h=7+random()*6
  shape(bark,0x796449,a,y+h*.48,b,.39,h+.65,.39)
  for(let k=0;k<15;k++)shape(frond,k%3?0x54823b:0x7d9b41,a,y+h,b,.79+random()*.29,1,.82,0,k*2.4,.9*random()-.55)
- rail(a,b,a,b,.21)
+ trunkAt(a,b)
  sprout(a,y-.23,b,2,1.6)
  }}
  if(i%3===0){
@@ -1850,15 +2021,30 @@ function seafront(){
  cluster(720)
 }
 
+// Round the joins in the elevation field without moving the shoreline or road centres.
+function roundedGrade(a,b){
+ let h=max(a,b),r=min(84,h*.7)
+ if(r<=0)return h
+ let w=max(0,r-abs(a-b))
+ return h+w*w/(4*r)
+}
 function rawHeight(x,z){
  let d=distanceOut(x,z)
  if(d<=520||flat(x,z)<0)return 0
  if(abs(x)>510&&abs(z+100)<198&&abs(abs(x)-1720)>12)return -smooth(0,14,-inlet(x,z))*4
  let edge=coast(x,z)
+ if(edge>0&&edge<650){
+ let a=2250+sin(z*.006)*59+cos(z*.012)*25-abs(x)
+ let b=(3800-abs(x)-abs(z)+63*sin(x*.009+z*.004)+26*cos(z*.024))*.707
+ let c=2310-abs(z)+50*sin(x*.006)+19*cos(x*.013+z*.007)
+ let r=min(90,edge*.7,(650-edge)*.7)
+ let blend=(p,q)=>min(p,q)-max(0,r-abs(p-q))**2/(4*r)
+ edge=blend(blend(a,b),c)
+ }
  let u=x*(city?-1:1)
  let ridge=52+25*sin(u*.0022+z*.003)+18*cos(z*.0036-u*.0017)+5*sin(u*.009+z*.005)+2*cos(z*.015)*sin(u*.004)
  let hill=115*Math.exp(-((u+1270)**2+(z+1510)**2)/450000)
- return smooth(520,1160,d)*smooth(0,495,flat(x,z))*smooth(155,745,abs(z+100))*smooth(0,650,edge)*(ridge+hill)-smooth(0,65,-edge)*12
+ return smooth(0,640,roundedGrade(abs(x)-520,abs(z)-520))*smooth(0,495,roundedGrade(abs(x-947)-113,abs(z-725)-99))*smooth(200,745,abs(z+100))*smooth(0,650,edge)*(ridge+hill)-smooth(0,65,-edge)*12
 }
 const landMat=new T.MeshStandardMaterial({roughness:.96})
 landMat.onBeforeCompile=s=>{
@@ -1877,7 +2063,7 @@ landMat.onBeforeCompile=s=>{
  diffuseColor.rgb=mix(mix(grassTone*mix(vec3(.41,1.04,.46),vec3(.99,1.08,.61),.5+.25*sin(uv.x*.041+sin(uv.y*.021)*3.)+.25*cos(uv.y*.069)),rock,clamp(stone,0.,1.)),dune*.71,1.-smoothstep(-.83,-.14,terrainPos.y));
  `)
 }
-const highway=new T.MeshStandardMaterial({map:roadMat.map,roughness:.77,normalMap:roadMat.normalMap,normalScale:new T.Vector2(.42,.42),color:0x898989})
+const highway=new T.MeshStandardMaterial({map:roadMat.map,roughness:.77,normalMap:roadMat.normalMap,normalScale:new T.Vector2(.225,.225),color:0x898989})
 highway.onBeforeCompile=s=>{
  s.uniforms.wetness=wetness
  s.fragmentShader='uniform float wetness;\n'+s.fragmentShader.replace('#include <roughnessmap_fragment>',`
@@ -1924,7 +2110,7 @@ function patch(x,z){
  let v=[],idx=[]
  for(let j=0;j<=50;j++)for(let i=0;i<=50;i++){
  let u=x+5*i,w=z+5*j,a=j*51+i
- v.push(u,abs(u)>510&&abs(w+100)<200?-smooth(0,14,-inlet(u,w))*4-.125:altitude(u,w)-.125,w)
+ v.push(u,abs(u)>510&&abs(w+100)<200?-smooth(0,14,-inlet(u,w))*4-.125:altitude(u,w)-.27,w)
  if(j*i)idx.push(a-52,a-1,a,a-52,a,a-51)
  }
  let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(v,3));g.setIndex(idx);g.computeVertexNormals()
@@ -2045,6 +2231,11 @@ function grade(){
  }
  }}
  for(let i=0;i<sz;i++)if(weight[i]>.00001)correction[i]/=weight[i]
+ // Filter short changes where the grading of two roads overlaps.
+ for(let pass=0;pass<2;pass++){
+ for(let i=2*n;i<sz-2*n;i++)weight[i]=(correction[i-2]+4*correction[i-1]+6*correction[i]+4*correction[i+1]+correction[i+2])/16
+ for(let i=2*n;i<sz-2*n;i++)correction[i]=(weight[i-n*2]+4*weight[i-n]+6*weight[i]+4*weight[i+n]+weight[i+n*2])/16
+ }
  gradeGrid=correction
 }
 function altitude(x,z){
@@ -2123,7 +2314,7 @@ function scenery(){
  let type=h>55||sin(x*.007)+cos(z*.006)>.65?5+j%2:3+j%2,height=7+random()*(type>=5?17:8)
  let g=plants[type],tint=pick([0xf2f2dc,0xc7d5ab,0xffedc4,0xffffff])
  for(let k=0;k<3;k++)put(g,plantMats.get(g),x,h+height*.48-.13,z,height*ratios[type],height,1,tint,j+k*1.047)
- rail(x,z,x,z,.21)
+ trunkAt(x,z)
  }else if(j%3===0)put(foliage,stoneMaterial,x,h,z,3+random()*8,2+random()*3,7,0x948471,j)
  }
  for(let [geo,m,items] of geos.values()){
@@ -2288,8 +2479,9 @@ function tileScenery(){
  for(let o of world.children){o.matrixAutoUpdate=false;o.matrixWorldAutoUpdate=false}
 }
 
+let rampMeshes=[]
 function build(){
- restoreRails();cones.length=flying.length=0;routes=null;sections.length=0;fences.clear();plots.length=pedestrians.length=0;
+ restoreRails();trees.clear();cones.length=flying.length=0;routes=null;sections.length=0;fences.clear();plots.length=pedestrians.length=0;
  ground.length=blockers.length=0;
  scene.remove(world);world.children.forEach(m=>m.isInstancedMesh?m.dispose():m.geometry.dispose());world=new T.Group();scene.add(world);seed=city+31
  let road=city?0x575363:0x495063,stone=city?0xc5aaa0:0xe1d8bf,red=city?0x216780:0xaf3418
@@ -2344,8 +2536,8 @@ function build(){
  shape(round,white,x,55,z,10,.25,10,(1-k)*pi/2,0,k*pi/2)
  box(black,x,57,z,.64,4,.64);box(black,x+1.5*(1-k),55,z+1.5*k,3.4-2.8*k,.59,.6+2.8*k)
  }}
- railway();frontage();outskirts();sidewalks();districts();streetDetails();bake();scenery();streetLife();residents();alpinePass();seafront();vineyard();countryside();atlasDraw()
- tileScenery()
+ railway();frontage();outskirts();sidewalks();districts();streetDetails();bake();scenery();streetLife();residents();indexCrowd();alpinePass();seafront();vineyard();countryside();atlasDraw()
+ tileScenery();bindTrees()
  localObjects=[]
  const tracked=new Set(periphery.map(p=>p[0]))
  for(let o of world.children)if(!tracked.has(o)&&o.isInstancedMesh){
@@ -2353,8 +2545,10 @@ function build(){
  let {center:c,radius}=o.boundingSphere
  localObjects.push([o,c.x,c.z,420+radius])
  }
+ flush();let startOfRamps=world.children.length
  for(let [x,z] of ramps){box(0xf56525,x,1.09,z,7,.21,12.2,.18);for(let j=-4;j<=4;j+=3)box(white,x,1.24-j*.18,z+j,6,.07,.42,.18)}
  flush()
+ rampMeshes=world.children.slice(startOfRamps);for(let o of rampMeshes)o.visible=mode===3
 }
 let keys={},speed=0,x=4,z=60,y=0,vy=0,heading=0,steer=0,time=0,cp=0,target,course,boost=false,view=0,best=0,air=0,notice='',until=0,sound=true,ctx,finish=0
 const gate=new T.Mesh(new T.TorusGeometry(7,.48,8,48),new T.MeshBasicMaterial({color:0x46ffdb}));scene.add(gate);gate.visible=false
@@ -2374,7 +2568,7 @@ fleet.forEach(([name,type,v,c],i)=>{let b=document.createElement('button');b.inn
 $('garage').onclick=()=>$('list').hidden=false;$('close').onclick=()=>$('list').hidden=true
 $('prev').onclick=()=>choose(idx-1);$('next').onclick=()=>choose(idx+1)
 function mapSelect(n){city=n;select('city',city,mapSelect);build();reflect();setSky()}
-function setMode(n){mode=n;trafficUI();select('modes',mode,setMode);$('spawn').hidden=n!==0;$('hint').textContent=[mobile?'Tap the map to travel. Hold Brake to reverse.':'Press G for the map and nine fast-travel stops.','Beat three rivals through the green rings. Follow the arrow and cut corners where you can.','Reach three fares and their destinations in 3 minutes. Slow below 35 km/h inside each ring.','Get the longest jump in 90 seconds. Hit the orange ramps heading north with nitro.',mobile?'Steer and hold Drift. Slide back to Gas to regain grip.':'Turn and tap Space to slide. Keep the throttle on and countersteer to hold the drift.'][n]}
+function setMode(n){mode=n;for(let o of rampMeshes)o.visible=n===3;trafficUI();select('modes',mode,setMode);$('spawn').hidden=n!==0;$('hint').textContent=[mobile?'Tap the map to travel. Hold Brake to reverse.':'Press G for the map and nine fast-travel stops.','Beat three rivals through the green rings. Follow the arrow and cut corners where you can.','Reach three fares and their destinations in 3 minutes. Slow below 35 km/h inside each ring.','Get the longest jump in 90 seconds. Hit the orange ramps heading north with nitro.',mobile?'Steer and hold Drift. Slide back to Gas to regain grip.':'Turn and tap Space to slide. Keep the throttle on and countersteer to hold the drift.'][n]}
 let mixBus=null
 function audio(){
  if(!sound)return
@@ -2428,6 +2622,7 @@ function crashSound(kind,strength){
  if(metal){burst(723,.36,.106,true);burst(1170,.23,.055,true)}
 }
 function mixAudio(dt){
+ if(hornSound&&(!sounding()||!sound))releaseHorn()
  if(!mixBus)return
  const b=mixBus,now=ctx.currentTime
  const muted=!sound||state!=='play'||time<0
@@ -2471,12 +2666,13 @@ function mixAudio(dt){
 function toggle(){sound=!sound;$('settingsMute').textContent=sound?'M to mute':'Muted · M to unmute';$('sound').innerText=sound?'Sound on':'Sound off';if(sound)audio()}
 $('sound').onclick=toggle
 function screen(s){
+ hornUntil=-1;releaseHorn()
  releasePads();$('photoBtns').hidden=s!=='photo'
  $('options').hidden=s!=='menu';$('pauseOptions').hidden=s!=='pause';$('photo').hidden=true;dragging=false;$('region').hidden=s!=='atlas';state=s;keys={};$('hud').hidden=s!=='play';$('menu').hidden=$('sound').hidden=s!=='menu';$('end').hidden=s!=='pause'&&s!=='done';$('resume').hidden=s!=='pause'
  trafficUI();if(s==='pause'){$('title').textContent='Paused';$('result').textContent=fleet[idx][0]}
 }
 function stop(t,r){screen('done');$('title').textContent=t;$('result').textContent=r}
-function clear(){chase=arm=null;lastBlock=-10;rebound=0;contactUntil=-1;lastImpact=-10;traffic.length=0;pool.forEach(t=>t.m.visible=false);drivers.forEach(d=>remove(d.m));drivers=[];gate.visible=false}
+function clear(){chase=arm=null;lastBlock=-10;rebound=0;contactUntil=-1;lastImpact=-10;traffic.length=localCars.length=visibleCars.length=0;pool.forEach(t=>t.m.visible=false);drivers.forEach(d=>remove(d.m));drivers=[];gate.visible=false}
 let travel=0,spin=0,slip=0,loss=0,chain=0,driftSum=0,grace=0,prevSkid=null
 const wrap=a=>Math.atan2(sin(a),cos(a))
 function drivetrain(dt,gas,brake,hand,turn,paved){
@@ -2516,8 +2712,12 @@ function drivetrain(dt,gas,brake,hand,turn,paved){
  }
 }
 function resetSlide(){spin=loss=slip=grace=chain=0;travel=heading;prevSkid=null}
-function elevation(a,b){return altitude(a,b)+(onTarmac(a,b)?(distanceOut(a,b)>512?.07:.079):0)}
+function elevation(a,b){
+ if(abs(a)<512&&abs(b)<512)return .079
+ return altitude(a,b)+(onTarmac(a,b)?.07:0)
+}
 function orientation(a,b,angle){
+ if(abs(a)<514&&abs(b)<514)return [0,0]
  let u=sin(angle)*1.52,v=-cos(angle)*1.52
  return [Math.atan((altitude(a+u,b+v)-altitude(a-u,b-v))/3.04),Math.atan((altitude(a-v,b+u)-altitude(a+v,b-u))/3.04)]
 }
@@ -2572,6 +2772,7 @@ function enableTouch(){
  b.onpointerdown=e=>{
  if(state!=='play'||e.button!==0)return
  e.preventDefault()
+ if(b.dataset.pad==='horn')honk()
  b.setPointerCapture(e.pointerId)
  fingers.set(e.pointerId,{group:b.parentElement,name:b.dataset.pad})
  readPads()
@@ -2703,7 +2904,7 @@ onkeydown=e=>{
  if(k==='KeyH'&&ready){setOption('weather',(options.weather+1)%weatherNames.length);if(state==='play')say(weatherNames[options.weather]);return}
  if(['Space','Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(k))e.preventDefault()
  keys[k]=true
- if(k==='KeyM')toggle();if(ready&&(k==='KeyT'||k==='KeyY'))adjustTraffic(k==='KeyY')
+ if(k==='KeyJ')honk();if(k==='KeyM')toggle();if(ready&&(k==='KeyT'||k==='KeyY'))adjustTraffic(k==='KeyY')
  if(k==='Tab'||k==='KeyG'||state==='atlas'&&k==='Escape'){e.preventDefault();openAtlas();return}
  if(state==='atlas'&&mode===0&&/^Digit[1-9]$/.test(k)){$('travel').children[Number(k.slice(-1))-1].click();return}
  if(k==='KeyP'||k==='Escape'&&state==='photo'){photo();return}
@@ -2717,7 +2918,7 @@ onkeydown=e=>{
 }
 onkeyup=e=>keys[e.code]=false;onblur=()=>{keys={};releasePads();if(state==='play'){screen('pause');mixAudio(0)}}
 let lastBlock=-10,blockedSign=1,arm=null
-let chase=null,densityIndex=2,paceIndex=1,rebound=0,contactUntil=-1
+let cameraGrade=0,chase=null,densityIndex=2,paceIndex=1,rebound=0,contactUntil=-1
 const amounts=['Off','Light','Normal','Busy'],paces=['Slow','Normal','Fast']
 function trafficUI(){
  for(let o of document.querySelectorAll('.trafficControls'))o.hidden=!(mode===0||mode===2)||state==='done'
@@ -2735,6 +2936,7 @@ for(let b of document.querySelectorAll('.density,.pace'))b.onclick=()=>{adjustTr
 const fences=new Map(),pool=[],traffic=[]
 const sections=[],fragments=[]
 function restoreRails(){
+ restoreTrees();resetCrowd();hornUntil=-1;releaseHorn()
  resetCones()
  for(let piece of sections){
  if(piece.broken)for(let [id,m] of piece.slots){piece.mesh.setMatrixAt(id,m);piece.mesh.instanceMatrix.needsUpdate=true}
@@ -2759,6 +2961,7 @@ function shatter(piece,nx,nz){
 const timber=new T.MeshStandardMaterial({color:0x885f39})
 const brokenMetal=new T.MeshStandardMaterial({color:0x929b9e,roughness:.53,metalness:.55})
 function debrisStep(dt){
+ treeStep()
  coneStep(dt)
  for(let i=fragments.length-1;i>=0;i--){
  let d=fragments[i],o=d.obj,p=o.position
@@ -2852,7 +3055,7 @@ function contacts(){
  let rad=fleet[idx][4]*.49,len=fleet[idx][5]*.49-rad,steps=Math.ceil(len/.58)
  let sx=sin(heading),sz=-cos(heading)
  function check(a,b,dx,dz,r,t,piece,top=t?2:8){
- if(y>(piece?(piece.cone?.79:piece.wood?1.24:.96):top))return
+ if(y>(piece?.tree?top:piece?(piece.cone?.79:piece.wood?1.24:.96):top))return
  if(piece?.broken)return
  let push=0,nx=0,nz=0
  for(let i=-steps;i<=steps;i++){
@@ -2865,6 +3068,7 @@ function contacts(){
  if(rad+r-l>push){push=rad+r-l;nx=u/l;nz=v/l}
  }
  if(!push)return
+ if(piece?.tree){if(abs(speed)>.12)fell(piece);return}
  if(piece?.cone){if(abs(speed)>.05)hitCone(piece,nx,nz);return}
  let vx=sin(travel)*speed,vz=-cos(travel)*speed,impact=-(nx*vx+nz*vz)
  // Release the whole bay before pushing the car back, including tangential scrapes.
@@ -2891,7 +3095,7 @@ function contacts(){
  deflect(nx,nz,t)
  }
  for(let f of fences.get(key(x,z))||[])check(...f)
- for(let t of traffic)if(t.visible!==false&&abs(t.x-x)<11&&abs(t.z-z)<11){
+ for(let t of (traffic.length>40?visibleCars:traffic))if(t.visible!==false&&abs(t.x-x)<11&&abs(t.z-z)<11){
  let u=sin(t.rot)*(t.len??1.24),v=-cos(t.rot)*(t.len??1.24)
  check(t.x-u,t.z-v,2*u,2*v,t.rad??1,t)
  }
@@ -2972,7 +3176,7 @@ function makeRoutes(){
  }
  }
  // Give stunt ramps a clear shoulder. Shift each passing lane smoothly before the ramp.
- for(let [u,v] of ramps){
+ if(mode===3)for(let [u,v] of ramps){
  let L=path.length,visits=[]
  for(let j=0;j<L;j++){
  let p=path[j]
@@ -3019,6 +3223,7 @@ function locate(t){
 }
 function populateAgain(){traffic.length=0;populate()}
 function populate(){
+ localCars.length=visibleCars.length=0;trafficClock=distantIndex=0
  pool.forEach(p=>{p.t=null;p.m.visible=false})
  if(!densityIndex)return
  scanWait=0;lastImpact=-10
@@ -3035,7 +3240,7 @@ function populate(){
  let t={id:traffic.length,route,size,j:0,style:.89+random()*.22,offset:0,wait:0,visible:false}
  for(let k=0;k<7;k++){
  t.dist=(i+.12+random()*.76)*spacing;locate(t)
- if(hypot(t.x-x,t.z-z)<38||hypot(t.x,t.z)<17||junctions.some(([a,b])=>abs(a-t.x)<16&&abs(b-t.z)<16)||!valid(t.x,t.z)||ramps.some(([a,b])=>abs(t.x-a)<5&&abs(t.z-b)<9))continue
+ if(hypot(t.x-x,t.z-z)<38||hypot(t.x,t.z)<17||junctions.some(([a,b])=>abs(a-t.x)<16&&abs(b-t.z)<16)||!valid(t.x,t.z))continue
  if(occupied.get(key(t.x,t.z))?.some(c=>hypot(c[0]-t.x,c[1]-t.z)<7))continue
  t.v=path[t.j].limit*[.65,1,1.35][paceIndex]
  cars.push(t);traffic.push(t);register(occupied,[t.x,t.z],8)
@@ -3044,13 +3249,53 @@ function populate(){
  }
  cars.forEach((t,i)=>t.next=cars[(i+1)%cars.length])
  }
+ refreshCars()
 }
 
-let scanWait=0
+let scanWait=0,trafficClock=0,distantIndex=0
+const localCars=[],visibleCars=[]
+function refreshCars(){
+ localCars.length=0
+ for(let t of traffic){
+ t.local=abs(t.x-x)<325&&abs(t.z-z)<325
+ if(t.local)localCars.push(t)
+ }
+}
+// Sample actual curved paths, including offset lanes, before assigning priority.
+function forecast(t){
+ const sample=t.probe??={route:t.route}
+ sample.j=t.j;sample.offset=t.offset
+ let points=t.future??=new Float32Array(12)
+ for(let k=0;k<6;k++){
+ sample.dist=(t.dist+t.v*(k+1)*.25)%t.size;locate(sample)
+ points[2*k]=sample.x;points[2*k+1]=sample.z
+ }
+ t.closeCars??=[];t.closeCars.length=0
+}
 function anticipate(){
- const nearby=traffic.filter(t=>abs(t.x-x)<172&&abs(t.z-z)<172)
+ const nearby=localCars.filter(t=>abs(t.x-x)<172&&abs(t.z-z)<172)
+ for(let t of nearby)forecast(t)
  for(let t of nearby){
  t.cap=Infinity
+ if(sounding()||y<2&&speed>t.v+12&&cos(t.rot-heading)>.85&&abs(t.x-x)+abs(t.z-z)<45)giveRoom(t)
+ // Predict crossing conflicts with the player. Brake before the paths overlap.
+ if(y<2){
+ let a=x-t.x,b=z-t.z,u=sin(t.rot),v=-cos(t.rot)
+ let along=a*u+b*v,across=a*v-b*u
+ if(along>0&&along<68&&abs(across)<52){
+ let vx=sin(travel)*speed,vz=-cos(travel)*speed
+ let lateral=vx*v-vz*u
+ if(across*lateral<0&&abs(lateral)>1.5){
+ let eta=-across/lateral,at=along+(vx*u+vz*v)*eta
+ if(eta<2.7&&at>0&&abs(at-t.v*eta)<8+t.v*.45)t.cap=min(t.cap,Math.sqrt(max(0,24*(at-6.5))))
+ }
+ let closing=t.v-(vx*u+vz*v)
+ if(abs(across)<2.55&&closing>0&&cos(heading-t.rot)>.45){
+ let room=along-3.2-fleet[idx][5]*.5
+ t.cap=min(t.cap,max(0,t.v-closing+max(0,room-t.v*.7)*.78))
+ }
+ }
+ }
  let path=t.route.path
  for(let k=0;k<32;k++){
  let p=path[(t.j+k)%path.length]
@@ -3067,7 +3312,18 @@ function anticipate(){
  for(let other of nearby){
  if(t===other)continue
  let u=other.x-t.x,v=other.z-t.z,long=u*dx+v*dz,lat=u*dz-v*dx
+ if(abs(u)<12&&abs(v)<12)t.closeCars.push(other)
  if(long<=0||long>48||abs(lat)>26)continue
+ if(abs(lat)<17&&long<40){
+ for(let j=0;j<12;j+=2){
+ let a=t.future[j]-other.future[j],b=t.future[j+1]-other.future[j+1]
+ if(a*a+b*b>25)continue
+ let crossing=u*sin(other.rot)-v*cos(other.rot)
+ if(long> -crossing+.4||abs(long+crossing)<=.4&&t.id>other.id)
+ t.cap=min(t.cap,max(0,t.v-6/(.25+j*.125)))
+ break
+ }
+ }
  let alignment=cos(t.rot-other.rot)
  if(abs(lat)<2.45&&alignment>.52)t.cap=min(t.cap,max(0,other.v*alignment+(long-7-t.v*.72)*.93))
  else if(abs(lat)<2.4&&long<8&&alignment>-.65)t.cap=min(t.cap,max(0,(long-5)*.85))
@@ -3087,31 +3343,56 @@ function anticipate(){
  }
 }
 function advanceTraffic(dt){
+ if(!traffic.length)return
  scanWait-=dt
- if(dt&&scanWait<=0){scanWait=.1;anticipate()}
+ if(dt&&scanWait<=0){scanWait=.1;refreshCars();anticipate()}
  const rate=[.65,1,1.35][paceIndex]
- for(let t of traffic){
- // Far cars keep moving along the same circuits. Stagger their work
- // across physics ticks, well outside the pool and all contact checks.
- const remote=abs(t.x-x)+abs(t.z-z)>520
- t.elapsed=(t.elapsed||0)+dt
- if(remote&&t.elapsed<.12+(t.id%17)*.005)continue
- let elapsed=t.elapsed;t.elapsed=0
+ // Only cars close enough to enter the view need a full physics tick.
+ // Advance the rest in rotating groups using their actual elapsed time.
+ trafficClock+=dt
+ for(let i=distantIndex;i<traffic.length;i+=24){
+ let t=traffic[i]
+ if(t.local)continue
+ let elapsed=trafficClock-(t.stamp||0);t.stamp=trafficClock
+ let {size,next,route}=t
+ t.moveUntil=0;t.offset=t.yield=0
+ let diff=route.path[t.j].limit*t.style*rate-t.v
+ t.v+=clamp(diff,-elapsed*9,elapsed*4.6)
+ let free=next===t?size:(next.dist-t.dist+size)%size
+ t.dist=(t.dist+min(t.v*elapsed,max(0,free-6)))%size
+ locate(t)
+ }
+ distantIndex=(distantIndex+1)%24
+ for(let t of localCars){
+ let elapsed=trafficClock-(t.stamp||0);t.stamp=trafficClock
  let {size,next,route}=t
  let gap=next===t?size:(next.dist-t.dist+size)%size
  let close=abs(t.x-x)<170&&abs(t.z-z)<170
  let target=min(route.path[t.j].limit*t.style*rate,close?(t.cap??Infinity):Infinity,max(0,next.v+(gap-6-t.v*.88)*1.1))
- if(close){
+ if(close&&y<2){
  let u=x-t.x,v=z-t.z
  if(abs(u*cos(t.rot)+v*sin(t.rot))<2.4&&u*sin(t.rot)-v*cos(t.rot)>0)target=min(target,max(0,speed*cos(heading-t.rot))*.91+max(0,hypot(u,v)-6-t.v*.63))
  }
  t.braking=target<t.v-1||target<1
  t.v+=clamp(target-t.v,-elapsed*(gap<10||target<1||t.giveWay?18:8.5),elapsed*4.6)
  let delta=min(t.v*elapsed,max(0,gap-5.9))
+ if(close&&t.closeCars?.length){
+ let fx=sin(t.rot),fz=-cos(t.rot)
+ for(let o of t.closeCars){
+ let dx=o.x-t.x,dz=o.z-t.z,a=dx*fx+dz*fz,b=dx*fz-dz*fx
+ if(a<=0||abs(b)>3.45)continue
+ let space=Math.sqrt(3.45**2-b*b)
+ delta=min(delta,max(0,a-space))
+ }
+ if(delta<t.v*elapsed*.8){t.v=delta/max(.00001,elapsed);t.braking=true}
+ }
  t.dist=(t.dist+delta)%size
 
  t.yield=(t.yield||0)*Math.exp(-elapsed*1.25)
- t.offset+=clamp(t.yield-t.offset,-elapsed*3.6,elapsed*3.6)
+ if(t.offset>.5&&time>=t.moveUntil&&y<2&&abs(t.x-x)<10&&abs(t.z-z)<10)t.moveUntil=time+.5
+ let goal=time<t.moveUntil?t.margin:t.yield
+ if(goal&&close&&!onTarmac(t.x+cos(t.rot)*(goal-t.offset),t.z+sin(t.rot)*(goal-t.offset)))goal=0
+ t.offset+=clamp(goal-t.offset,-elapsed*3.6,elapsed*3.6)
  locate(t)
  }
 }
@@ -3119,15 +3400,18 @@ function showTraffic(dt){
  if(!traffic.length)return
  // Keep an assigned vehicle until it leaves the wider exit radius. A nearby
  // vehicle can replace a distant one, never another car in the player's path.
- let near=[]
- for(let t of traffic){
+ let near=visibleCars;near.length=0
+ for(let t of localCars){
+ if(abs(x-t.x)>270||abs(z-t.z)>270)continue
  t.range=(x-t.x)**2+(z-t.z)**2
  if(t.range<(t.visible?270:225)**2)near.push(t)
  }
  near.sort((a,b)=>a.range*(a.visible?.64:1)-b.range*(b.visible?.64:1))
  near.length=min(pool.length,near.length)
- for(let p of pool)if(p.t&&!near.includes(p.t)){p.t.visible=false;p.t=null;p.m.visible=false}
+ for(let t of near)t.inView=true
+ for(let p of pool)if(p.t&&!p.t.inView){p.t.visible=false;p.t=null;p.m.visible=false}
  for(let t of near){
+ t.inView=false
  let p=pool.find(p=>p.t===t)||pool.find(p=>!p.t)
  if(!p.t){
  p.t=t;t.visible=true;t.rad=fleet[p.n][4]*.49;t.len=fleet[p.n][5]*.49-t.rad
@@ -3162,9 +3446,10 @@ function update(dt){
  if(flight){flyStep(dt,reverse);return}
  drivetrain(dt,forward,reverse,drift,turn,onTarmac(x,z))
  let dx=sin(travel)*speed*dt,dz=-cos(travel)*speed*dt
- moveBody(dx,dz)
+ let oldX=x,oldZ=z
+ moveBody(dx,dz);streetContact(oldX,oldZ)
  let ground=0
- for(let [a,b] of ramps)if(abs(a-x)<3.6&&abs(b-z)<6){ground=(b+6-z)*.18;if(z+6-b<max(.3,-dz)&&-dz/dt>10&&y<2.5){vy=-dz/dt*.255;air=0}}
+ if(mode===3)for(let [a,b] of ramps)if(abs(a-x)<3.6&&abs(b-z)<6){ground=(b+6-z)*.18;if(z+6-b<max(.3,-dz)&&-dz/dt>10&&y<2.5){vy=-dz/dt*.255;air=0}}
  y+=vy*dt;vy-=29*dt
  if(y<=ground){y=ground;vy=0;if(air>5){best=max(best,air);say(Math.round(air)+' m jump!')}air=0}else air+=hypot(dx,dz)
  advanceTraffic(dt);car.userData.ao.visible=y<.22;positionCar();tracks()
@@ -3207,7 +3492,7 @@ function atlasDraw(){
  for(let line of roadNet){m.beginPath();for(let p of line)m.lineTo(...p);m.stroke()}
  }
  m.fillStyle='#b48449';m.fillRect(834,626,226,198)
- m.fillStyle='#ff812e';for(let [a,b] of ramps)m.fillRect(a-17,b-17,34,34)
+ m.fillStyle='#ff812e';if(mode===3)for(let [a,b] of ramps)m.fillRect(a-17,b-17,34,34)
 }
 function navigate(full=false){
  let canvas=full?$('atlas'):$('map'),m=canvas.getContext('2d'),size=canvas.width,span=full?5000:1120
@@ -3360,7 +3645,8 @@ function frame(now){
  for(let n=Math.ceil(dt*120);n>0&&state==='play';n--){update(dt/n);dt-=dt/n}
  let d=[l*.68+3.9+(h>3?2:0),l+8,0][view],height=[h+1.87,h+5.9,h+.35][view]
  let desired=heading-slip*.64
- if(chase==null)chase=desired
+ let fresh=chase==null
+ if(fresh)chase=desired
  chase=wrap(chase+wrap(desired-chase)*(1-Math.exp(-stepTime*17)))
  let look=chase
  if(mobile&&cam.aspect<1&&d>0){d*=min(1.65,.86/cam.aspect+.18);height+=1.18}
@@ -3374,7 +3660,9 @@ function frame(now){
  height+=min(1.28,(d-arm)*.28);d=arm
  }else arm=null
  let px=x-d*sin(look),pz=z+d*cos(look),cy=altitude(x,z)
- let incline=flight?-(mobile&&cam.aspect>1?.22:.33)*wingSpan:orientation(x,z,look)[0]
+ let slope=orientation(x,z,look)[0]
+ cameraGrade=fresh?slope:mix(cameraGrade,slope,1-Math.exp(-stepTime*8))
+ let incline=flight?-(mobile&&cam.aspect>1?.22:.33)*wingSpan:cameraGrade
  if(flight&&d>0){d+=wingSpan*3;height+=wingSpan*(mobile&&cam.aspect>1?.45:1.3)}
  cam.position.set(px,max(altitude(px,pz)+1.12,height+y+cy-d*Math.tan(incline)),pz);cam.lookAt(x+sin(look)*11,y+cy+h*.5+11*Math.tan(incline)-(flight&&mobile&&cam.aspect>1?2.6*wingSpan:0),z-cos(look)*11);let goal=(boost?78:66)+(mobile&&cam.aspect<1?10:0)
  cam.fov=cam.fov<60?goal:mix(cam.fov,goal,1-Math.exp(-stepTime*9));hud()
