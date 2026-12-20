@@ -14,7 +14,13 @@ Select the next car, Stratos VT, and start Free Roam. Press F or tap Fly for ver
 
 Hold J or the horn button to sound the horn. Drivers check for space before moving aside. They also watch for vehicles crossing their path and slow down when closing in on a slower car. Pedestrians may step away from an approaching vehicle.
 
-Light impacts knock pedestrians down temporarily. Severe impacts can be fatal, without gore. Trees fall when hit and take some speed off the car. Restarting a drive restores the trees and pedestrians. Stunt ramps appear only in the Stunts event.
+Light impacts knock pedestrians down temporarily. Severe impacts can be fatal, without gore. Trees fall when hit and take some speed off the car. Restarting a drive restores the trees and pedestrians.
+
+## Jumps and ramps
+
+Drive fast over the crest of a hill to catch air. The car carries its momentum until it meets the road again. Slow approaches and flat stretches keep the wheels on the ground.
+
+In Settings, switch **Free Roam ramps** on to see the six orange ramps on the road and map. Approach from the south, heading north. The switch defaults to Off and saves in your browser. Stunts always has ramps. Hill jumps work with either setting.
 
 ## Phone and tablet
 

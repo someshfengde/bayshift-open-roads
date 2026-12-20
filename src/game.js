@@ -2,8 +2,13 @@ import * as T from 'three'
 const $=id=>document.getElementById(id),pi=Math.PI,{sin,cos,abs,min,max,hypot}=Math,V=T.Vector3
 const mobile=navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches
 const renderer=new T.WebGLRenderer({canvas:$('view'),antialias:!mobile}),scene=new T.Scene(),cam=new T.PerspectiveCamera(60,1,.11,2780)
-function resize(){renderer.setPixelRatio(min(1.6,devicePixelRatio,2150/innerWidth));renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()}
-onresize=()=>{resize();videoSettings()};resize()
+function resize(){
+ res=renderScale()
+ renderer.setDrawingBufferSize(innerWidth,innerHeight,res)
+ renderer.domElement.style.width=innerWidth+'px'
+ renderer.domElement.style.height=innerHeight+'px'
+ cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()
+}
 const sun=new T.DirectionalLight(0xffd4a4,2.1);sun.position.set(6,10,4);scene.add(sun,new T.HemisphereLight(0xfffaff,0x989ab6,1.85))
 import imgs from './images.js'
 import {HDRLoader} from 'three/examples/jsm/loaders/HDRLoader.js'
@@ -20,11 +25,11 @@ const hdr=new HDRLoader().parse(Uint8Array.from(atob(imgs[0]),v=>v.charCodeAt(0)
 const atlas=new T.DataTexture(hdr.data,hdr.width,hdr.height,T.RGBAFormat,hdr.type)
 atlas.flipY=true;atlas.minFilter=atlas.magFilter=T.LinearFilter;atlas.wrapS=T.RepeatWrapping;atlas.needsUpdate=true
 const presets=['Auto','Eco','High','Ultra'],weatherNames=['Sunset','Clear','Cloudy','Rain','Fog']
-const defaults={weather:0,quality:0,scalePct:100,shadowSize:mobile?2048:3072,reflectionSize:mobile?0:1,volume:70,motors:78,effectsVol:80}
+const defaults={ramps:0,weather:0,quality:0,scalePct:100,shadowSize:mobile?2048:3072,reflectionSize:mobile?0:1,volume:70,motors:78,effectsVol:80}
 let options={...defaults},lastState='menu'
 try{
  let saved=JSON.parse(localStorage.getItem('bayshift.settings.4'))
- for(let k in defaults)if(Number.isInteger(saved?.[k])&&saved[k]>=0&&saved[k]<=({quality:3,weather:4,shadowSize:4096,reflectionSize:2,scalePct:125}[k]??100))options[k]=saved[k]
+ for(let k in defaults)if(Number.isInteger(saved?.[k])&&saved[k]>=0&&saved[k]<=({ramps:1,quality:3,weather:4,shadowSize:4096,reflectionSize:2,scalePct:125}[k]??100))options[k]=saved[k]
 }catch{}
 const weatherLight={value:1},wetness={value:.67},cloudsUniform={value:0},blueSky={value:0}
 const graphicTable=[[100,defaults.shadowSize,defaults.reflectionSize],[75,1024,0],[100,3072,1],[120,4096,2]]
@@ -60,7 +65,7 @@ function setSky(){
 }
 function refreshPanel(){
  $('settingsMute').textContent=sound?'M to mute':'Muted · M to unmute'
- for(let [id,k] of [['weatherButtons','weather'],['qualityButtons','quality']]){
+ for(let [id,k] of [['rampButtons','ramps'],['weatherButtons','weather'],['qualityButtons','quality']]){
  Array.from($(id).children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===options[k])))
  }
  for(let k of ['scalePct','shadowSize','reflectionSize','volume','motors','effectsVol']){
@@ -72,6 +77,7 @@ function refreshPanel(){
 function setOption(k,v){
  options[k]=v
  if(k==='quality')[options.scalePct,options.shadowSize,options.reflectionSize]=graphicTable[v]
+ if(k==='ramps')syncRamps()
  if(k==='weather')setSky()
  if(['scalePct','shadowSize','reflectionSize','quality'].includes(k))videoSettings()
  if(k==='volume'&&options.volume>0&&!sound)toggle()
@@ -81,7 +87,7 @@ function openOptions(){
  if(!ready||!['menu','play','pause'].includes(state))return
  lastState=state
  if(state==='play')screen('pause')
- keys={};refreshPanel();document.body.classList.add('tuning');$('settings').showModal()
+ keys={};refreshPanel();document.body.classList.add('tuning');$('settings').showModal();$('settingsBody').scrollTop=0
 }
 function closeOptions(){
  $('settings').close();document.body.classList.remove('tuning')
@@ -89,14 +95,14 @@ function closeOptions(){
  document.activeElement?.blur()
 }
 function initOptions(){
- for(let [name,k,items] of [['weatherButtons','weather',weatherNames],['qualityButtons','quality',presets]])items.forEach((label,i)=>{
+ for(let [name,k,items] of [['rampButtons','ramps',['Off','On']],['weatherButtons','weather',weatherNames],['qualityButtons','quality',presets]])items.forEach((label,i)=>{
  let b=document.createElement('button');b.textContent=label;b.onclick=()=>setOption(k,i);$(name).append(b)
  })
  for(let k of ['scalePct','shadowSize','reflectionSize','volume','motors','effectsVol'])$(k).oninput=e=>setOption(k,+e.target.value)
  $('options').onclick=$('pauseOptions').onclick=openOptions
  $('settings').oncancel=e=>{e.preventDefault();closeOptions()}
  $('apply').onclick=closeOptions
- $('defaults').onclick=()=>{Object.assign(options,defaults);videoSettings();setSky();refreshPanel()}
+ $('defaults').onclick=()=>{Object.assign(options,defaults);syncRamps();videoSettings();setSky();refreshPanel()}
  setSky();videoSettings();refreshPanel()
 }
 const rainGeo=new T.BufferGeometry(),rainDrops=new Float32Array(6*3200)
@@ -2479,7 +2485,12 @@ function tileScenery(){
  for(let o of world.children){o.matrixAutoUpdate=false;o.matrixWorldAutoUpdate=false}
 }
 
-let rampMeshes=[]
+let rampMeshes=[],rampMix=0
+function rampsActive(){return mode===3||mode===0&&options.ramps===1}
+function syncRamps(){
+ for(let o of rampMeshes)o.visible=rampsActive()
+ mapTick=-10
+}
 function build(){
  restoreRails();trees.clear();cones.length=flying.length=0;routes=null;sections.length=0;fences.clear();plots.length=pedestrians.length=0;
  ground.length=blockers.length=0;
@@ -2548,7 +2559,7 @@ function build(){
  flush();let startOfRamps=world.children.length
  for(let [x,z] of ramps){box(0xf56525,x,1.09,z,7,.21,12.2,.18);for(let j=-4;j<=4;j+=3)box(white,x,1.24-j*.18,z+j,6,.07,.42,.18)}
  flush()
- rampMeshes=world.children.slice(startOfRamps);for(let o of rampMeshes)o.visible=mode===3
+ rampMeshes=world.children.slice(startOfRamps);syncRamps()
 }
 let keys={},speed=0,x=4,z=60,y=0,vy=0,heading=0,steer=0,time=0,cp=0,target,course,boost=false,view=0,best=0,air=0,notice='',until=0,sound=true,ctx,finish=0
 const gate=new T.Mesh(new T.TorusGeometry(7,.48,8,48),new T.MeshBasicMaterial({color:0x46ffdb}));scene.add(gate);gate.visible=false
@@ -2568,7 +2579,7 @@ fleet.forEach(([name,type,v,c],i)=>{let b=document.createElement('button');b.inn
 $('garage').onclick=()=>$('list').hidden=false;$('close').onclick=()=>$('list').hidden=true
 $('prev').onclick=()=>choose(idx-1);$('next').onclick=()=>choose(idx+1)
 function mapSelect(n){city=n;select('city',city,mapSelect);build();reflect();setSky()}
-function setMode(n){mode=n;for(let o of rampMeshes)o.visible=n===3;trafficUI();select('modes',mode,setMode);$('spawn').hidden=n!==0;$('hint').textContent=[mobile?'Tap the map to travel. Hold Brake to reverse.':'Press G for the map and nine fast-travel stops.','Beat three rivals through the green rings. Follow the arrow and cut corners where you can.','Reach three fares and their destinations in 3 minutes. Slow below 35 km/h inside each ring.','Get the longest jump in 90 seconds. Hit the orange ramps heading north with nitro.',mobile?'Steer and hold Drift. Slide back to Gas to regain grip.':'Turn and tap Space to slide. Keep the throttle on and countersteer to hold the drift.'][n]}
+function setMode(n){mode=n;syncRamps();trafficUI();select('modes',mode,setMode);$('spawn').hidden=n!==0;$('hint').textContent=[mobile?'Tap the map to travel. Hold Brake to reverse.':'Press G for the map and nine fast-travel stops.','Beat three rivals through the green rings. Follow the arrow and cut corners where you can.','Reach three fares and their destinations in 3 minutes. Slow below 35 km/h inside each ring.','Get the longest jump in 90 seconds. Hit the orange ramps heading north with nitro.',mobile?'Steer and hold Drift. Slide back to Gas to regain grip.':'Turn and tap Space to slide. Keep the throttle on and countersteer to hold the drift.'][n]}
 let mixBus=null
 function audio(){
  if(!sound)return
@@ -2668,7 +2679,7 @@ $('sound').onclick=toggle
 function screen(s){
  hornUntil=-1;releaseHorn()
  releasePads();$('photoBtns').hidden=s!=='photo'
- $('options').hidden=s!=='menu';$('pauseOptions').hidden=s!=='pause';$('photo').hidden=true;dragging=false;$('region').hidden=s!=='atlas';state=s;keys={};$('hud').hidden=s!=='play';$('menu').hidden=$('sound').hidden=s!=='menu';$('end').hidden=s!=='pause'&&s!=='done';$('resume').hidden=s!=='pause'
+ $('options').hidden=s!=='menu';$('pauseOptions').hidden=s!=='pause';$('photo').hidden=true;dragging=null;$('region').hidden=s!=='atlas';state=s;keys={};$('hud').hidden=s!=='play';$('menu').hidden=$('sound').hidden=s!=='menu';$('end').hidden=s!=='pause'&&s!=='done';$('resume').hidden=s!=='pause'
  trafficUI();if(s==='pause'){$('title').textContent='Paused';$('result').textContent=fleet[idx][0]}
 }
 function stop(t,r){screen('done');$('title').textContent=t;$('result').textContent=r}
@@ -2721,10 +2732,72 @@ function orientation(a,b,angle){
  let u=sin(angle)*1.52,v=-cos(angle)*1.52
  return [Math.atan((altitude(a+u,b+v)-altitude(a-u,b-v))/3.04),Math.atan((altitude(a-v,b+u)-altitude(a+v,b-u))/3.04)]
 }
+// A jump carries world-space height and launch velocity across changing terrain.
+// y stays road-relative for the collision, camera and flight systems.
+let jump=null,settledUntil=0,gradeCheck=0,rampPitch=0,landingAt=-1,compression=0
+function clearJump(){
+ jump=null;air=vy=y=rampPitch=settledUntil=gradeCheck=compression=0;landingAt=-1
+}
+function launchJump(height,vertical,gravity,pitch){
+ jump={height,gravity,pitch,roll:car.rotation.z}
+ vy=vertical;air=0;prevSkid=null
+}
+function crestVelocity(){
+ if(speed<20||time<settledUntil||distanceOut(x,z)<521||abs(slip)>.42)return 0
+ // Compare the incoming and outgoing grades across the wheel path.
+ let span=18,u=sin(travel)*span,v=-cos(travel)*span,h=altitude(x,z)
+ let before=(h-altitude(x-u,z-v))/span,after=(altitude(x+u,z+v)-h)/span
+ let bend=before-after
+ if(before<.007||bend<.014||after>.58*before||speed*speed*bend/span<2.7)return 0
+ let tangent=(altitude(x+u*.2,z+v*.2)-altitude(x-u*.2,z-v*.2))/(.4*span)
+ let lift=clamp(speed*(.094+bend*.56),3,10)
+ return speed*max(0,tangent)+lift
+}
+function rideStep(dt,oldX,oldZ){
+ let ground=elevation(x,z),distance=hypot(x-oldX,z-oldZ),deck=0
+ if(rampsActive())for(let [a,b] of ramps){
+ if(abs(x-a)>3.5)continue
+ let lip=b-6
+ if(z>=lip&&z<=b+6)deck=(b+6-z)*.18
+ if(!jump&&oldZ>lip&&z<=lip&&oldZ-z>dt*10&&y>=1.75){
+ let approach=(oldZ-z)/dt
+ launchJump(ground+2.16,min(37,approach*.255),29,.18)
+ }
+ }
+ if(!jump&&y>deck+.15&&deck===0)launchJump(ground+y,0,22,0)
+ if(!jump&&deck===0&&time>=gradeCheck){
+ gradeCheck=time+.025
+ let takeoff=crestVelocity()
+ if(takeoff)launchJump(ground,takeoff,18+max(0,speed-75)*.26,car.rotation.x)
+ }
+ rampPitch=mix(rampPitch,deck>0?.178*cos(heading):0,1-Math.exp(-dt*17))
+ if(!jump){y=deck;vy=0;return}
+ let g=jump.gravity
+ jump.height+=vy*dt-.5*g*dt*dt;vy-=g*dt
+ air+=distance
+ y=jump.height-ground
+ jump.pitch=mix(jump.pitch,clamp(Math.atan2(vy,max(12,abs(speed))),-.37,.34),1-Math.exp(-dt*7))
+ jump.roll*=Math.exp(-dt*3.5)
+ if(vy<0&&y<1.35){
+ let [pitch,roll]=orientation(x,z,heading),blend=1-smooth(.05,1.35,y-deck)
+ jump.pitch=mix(jump.pitch,pitch+rampPitch,blend)
+ jump.roll=mix(jump.roll,roll,blend)
+ }
+ if(y<=deck){
+ let [pitch]=orientation(x,z,heading)
+ compression=clamp((speed*Math.tan(pitch)-vy)*.005,.015,.083)
+ landingAt=time;settledUntil=time+.55;y=deck;vy=0;jump=null
+ if(air>5){best=max(best,air);say(Math.round(air)+' m jump!')}
+ air=0
+ }
+}
+
 function positionCar(){
  let [pitch,bank]=orientation(x,z,heading)
- car.position.set(x,elevation(x,z)+y,z)
- car.rotation.order='YXZ';car.rotation.set(pitch+Math.atan(vy*.013),-heading,bank+steer*min(abs(speed)*.00145,.052))
+ let settle=clamp((time-landingAt)/.24,0,1)
+ let dip=jump?0:compression*sin(pi*settle)
+ car.position.set(x,elevation(x,z)+y-dip,z)
+ car.rotation.set(jump?jump.pitch:pitch+rampPitch,-heading,jump?jump.roll:bank+steer*min(abs(speed)*.00145,.052),'YXZ')
 }
 const skidGeo=new T.BufferGeometry(),rubberMarks=new Float32Array(18*1500)
 skidGeo.setAttribute('position',new T.BufferAttribute(rubberMarks,3).setUsage(T.DynamicDrawUsage))
@@ -2791,7 +2864,9 @@ function enableTouch(){
  b.onlostpointercapture=b.onpointerup=b.onpointercancel=e=>{if(fingers.delete(e.pointerId))readPads()}
  b.oncontextmenu=e=>e.preventDefault()
  }
- addEventListener('resize',releasePads)
+ matchMedia('(orientation:portrait)').addEventListener('change',releasePads)
+ for(let pad of buttons)pad.addEventListener('touchend',e=>{if(e.cancelable)e.preventDefault()},{passive:false})
+ document.addEventListener('dblclick',e=>{if(e.target.closest('button,#map,#view'))e.preventDefault()})
  document.addEventListener('visibilitychange',()=>{
  if(document.hidden){releasePads();keys={};if(state==='play'){screen('pause');mixAudio(0)}}
  })
@@ -2800,6 +2875,7 @@ function enableTouch(){
 // Vertical takeoff, altitude hold and precision landing. y remains terrain-relative.
 let flight='',cruise=0,wingSpan=0
 function stow(){
+ clearJump()
  if(flight)until=0
  flight='';wingSpan=0
  if(car?.userData.wings)for(let w of car.userData.wings)w.visible=false
@@ -2821,7 +2897,7 @@ function landingClear(){
 function toggleFlight(){
  if(idx!==22||state!=='play'||mode!==0)return
  if(!flight){
- flight='launch';cruise=145;resetSlide();air=vy=speed=rebound=0;chase=arm=null;say('Vertical takeoff')
+ jump=null;rampPitch=0;flight='launch';cruise=145;resetSlide();air=vy=speed=rebound=0;chase=arm=null;say('Vertical takeoff')
  }else if(flight==='landing'){
  flight='launch';cruise=max(y,60);say('Climbing')
  }else{
@@ -3176,7 +3252,7 @@ function makeRoutes(){
  }
  }
  // Give stunt ramps a clear shoulder. Shift each passing lane smoothly before the ramp.
- if(mode===3)for(let [u,v] of ramps){
+ for(let [u,v] of ramps){
  let L=path.length,visits=[]
  for(let j=0;j<L;j++){
  let p=path[j]
@@ -3191,7 +3267,7 @@ function makeRoutes(){
  let delta=Math.sign(offset||1)*max(0,3.6*abs(nx)+6*abs(nz)+2.1-abs(offset))
  for(let k=-26;k<=26;k++){
  let p=path[(j+k+L)%L],f=1-smooth(11,35,hypot(p.x-u,p.z-v))
- p.x+=nx*delta*f;p.z+=nz*delta*f
+ p.rampX=(p.rampX||0)+nx*delta*f;p.rampZ=(p.rampZ||0)+nz*delta*f
  }
  }
  }
@@ -3220,9 +3296,15 @@ function locate(t){
  let rot=a.rot+wrap(b.rot-a.rot)*s
  t.curve=clamp(wrap(b.rot-a.rot)*2,-.27,.27);t.rot=rot
  t.x=mix(a.x,b.x,s)+cos(rot)*t.offset;t.z=mix(a.z,b.z,s)+sin(rot)*t.offset
+ if(rampMix>0&&(a.rampX||a.rampZ||b.rampX||b.rampZ)){
+ let dx=(b.rampX||0)-(a.rampX||0),dz=(b.rampZ||0)-(a.rampZ||0)
+ t.x+=((a.rampX||0)+dx*s)*rampMix;t.z+=((a.rampZ||0)+dz*s)*rampMix
+ t.rot+=Math.atan2((cos(rot)*dx+sin(rot)*dz)*rampMix,max(.1,a.len))
+ }
 }
 function populateAgain(){traffic.length=0;populate()}
 function populate(){
+ rampMix=Number(rampsActive())
  localCars.length=visibleCars.length=0;trafficClock=distantIndex=0
  pool.forEach(p=>{p.t=null;p.m.visible=false})
  if(!densityIndex)return
@@ -3343,6 +3425,7 @@ function anticipate(){
  }
 }
 function advanceTraffic(dt){
+ rampMix+=clamp(Number(rampsActive())-rampMix,-dt*1.5,dt*1.5)
  if(!traffic.length)return
  scanWait-=dt
  if(dt&&scanWait<=0){scanWait=.1;refreshCars();anticipate()}
@@ -3438,20 +3521,17 @@ function update(dt){
  let forward=(!held.brake&&(keys.KeyW||keys.ArrowUp||held.gas||held.nitro||held.drift)),reverse=keys.KeyS||keys.ArrowDown||held.brake,drift=keys.Space||held.drift
  boost=(keys.ShiftLeft||keys.ShiftRight||held.nitro)&&forward
  let limit=fleet[idx][2]/3.6*(boost?1.45:1),acc=(boost?42:21)*(idx===21?1.75:idx===22?1.42:1)
- if(rebound>0){rebound-=dt;speed*=Math.exp(-dt*1.1)}else if(forward)speed=min(max(speed,limit),speed+dt*(speed<0?48:acc));else if(reverse)speed-=dt*(speed>0?(idx===21?91:idx===22?72:53):17);else speed*=Math.exp(-dt*.58)
- if(speed>limit&&forward)speed=max(limit,speed-32*dt);speed=max(-24,speed)
+ if(jump){speed*=Math.exp((boost?0:-.025)*dt)}else if(rebound>0){rebound-=dt;speed*=Math.exp(-dt*1.1)}else if(forward)speed=min(max(speed,limit),speed+dt*(speed<0?48:acc));else if(reverse)speed-=dt*(speed>0?(idx===21?91:idx===22?72:53):17);else speed*=Math.exp(-dt*.58)
+ if(!jump&&speed>limit&&forward)speed=max(limit,speed-32*dt);speed=max(-24,speed)
  
  let turn=Number(!!(keys.KeyD||keys.ArrowRight||held.right))-Number(!!(keys.KeyA||keys.ArrowLeft||held.left))
  steer+=(turn-steer)*min(1,dt*(idx>=21?17:12))
  if(flight){flyStep(dt,reverse);return}
- drivetrain(dt,forward,reverse,drift,turn,onTarmac(x,z))
+ if(!jump)drivetrain(dt,forward,reverse,drift,turn,onTarmac(x,z))
  let dx=sin(travel)*speed*dt,dz=-cos(travel)*speed*dt
  let oldX=x,oldZ=z
  moveBody(dx,dz);streetContact(oldX,oldZ)
- let ground=0
- if(mode===3)for(let [a,b] of ramps)if(abs(a-x)<3.6&&abs(b-z)<6){ground=(b+6-z)*.18;if(z+6-b<max(.3,-dz)&&-dz/dt>10&&y<2.5){vy=-dz/dt*.255;air=0}}
- y+=vy*dt;vy-=29*dt
- if(y<=ground){y=ground;vy=0;if(air>5){best=max(best,air);say(Math.round(air)+' m jump!')}air=0}else air+=hypot(dx,dz)
+ rideStep(dt,oldX,oldZ)
  advanceTraffic(dt);car.userData.ao.visible=y<.22;positionCar();tracks()
  for(let d of drivers){
  let p=d.m.position
@@ -3492,7 +3572,7 @@ function atlasDraw(){
  for(let line of roadNet){m.beginPath();for(let p of line)m.lineTo(...p);m.stroke()}
  }
  m.fillStyle='#b48449';m.fillRect(834,626,226,198)
- m.fillStyle='#ff812e';if(mode===3)for(let [a,b] of ramps)m.fillRect(a-17,b-17,34,34)
+
 }
 function navigate(full=false){
  let canvas=full?$('atlas'):$('map'),m=canvas.getContext('2d'),size=canvas.width,span=full?5000:1120
@@ -3503,6 +3583,10 @@ function navigate(full=false){
  if(mode===1){
  m.strokeStyle='#ffbc59';m.lineWidth=full?23:13;m.beginPath();m.moveTo(0,60);course.forEach(p=>m.lineTo(...p));m.stroke()
  m.fillStyle='#ff4858';drivers.forEach(d=>m.fillRect(d.m.position.x-15,d.m.position.z-15,30,30))
+ }
+ if(rampsActive()){
+ m.fillStyle='#ff812e';m.strokeStyle='#351f11';m.lineWidth=5
+ for(let [a,b] of ramps){m.beginPath();m.moveTo(a,b-23);m.lineTo(a-19,b+16);m.lineTo(a+19,b+16);m.closePath();m.fill();m.stroke()}
  }
  if(!full){m.fillStyle='#d8eded';for(let p of pool)if(p.t&&p.m.visible)m.fillRect(p.t.x-6,p.t.z-6,12,12)}
  if(target){m.strokeStyle='#6fffd2';m.lineWidth=13;m.beginPath();m.arc(...target,40,0,pi*2);m.stroke()}
@@ -3587,7 +3671,7 @@ function lamps(){
  a.material.opacity=nitro?.78+.21*sin(time*45):braking?.85:.25
  }
 }
-let photoAngle=0,tilt=.26,zoom=8,dragging=false
+let photoAngle=0,tilt=.26,zoom=8,dragging=null
 function photo(){
  if(state==='photo'){screen('play');return}
  if(state!=='play')return
@@ -3596,9 +3680,13 @@ function photo(){
  $('photo').hidden=false
 }
 let photoX=0,photoY=0
-onpointerdown=e=>{if(state==='photo'&&e.target===$('view')){dragging=true;photoX=e.clientX;photoY=e.clientY;$('photo').hidden=true}}
-onpointercancel=onpointerup=()=>dragging=false
-onpointermove=e=>{if(dragging&&state==='photo'){photoAngle+=(e.clientX-photoX)*.006;tilt=max(.015,min(1.36,tilt+(e.clientY-photoY)*.004));photoX=e.clientX;photoY=e.clientY}}
+$('view').onpointerdown=e=>{
+ if(state!=='photo'||dragging!==null)return
+ e.currentTarget.setPointerCapture(e.pointerId)
+ dragging=e.pointerId;photoX=e.clientX;photoY=e.clientY;$('photo').hidden=true
+}
+$('view').onlostpointercapture=onpointercancel=onpointerup=e=>{if(e.pointerId===dragging)dragging=null}
+onpointermove=e=>{if(dragging===e.pointerId&&state==='photo'){photoAngle+=(e.clientX-photoX)*.006;tilt=max(.015,min(1.36,tilt+(e.clientY-photoY)*.004));photoX=e.clientX;photoY=e.clientY}}
 onwheel=e=>{if(state==='photo'){zoom=max(3,min(23,zoom*Math.exp(.0018*e.deltaY)));$('photo').hidden=true}}
 function pose(){
  let h=fleet[idx][6]*.54+elevation(x,z)
@@ -3654,13 +3742,13 @@ function frame(now){
  // Sweep the arm from the driver out, then ease back to chase distance.
  let reach=d
  for(let i=.45;i<d+.45;i+=.45){
- if(!flight&&!valid(x-min(i,d)*sin(look),z+min(i,d)*cos(look))){reach=max(.1,i-.68);break}
+ if(!flight&&y<2&&!valid(x-min(i,d)*sin(look),z+min(i,d)*cos(look))){reach=max(.1,i-.68);break}
  }
  arm=arm==null?reach:min(reach,arm+(reach-arm)*(1-Math.exp(-stepTime*5.8)))
  height+=min(1.28,(d-arm)*.28);d=arm
  }else arm=null
  let px=x-d*sin(look),pz=z+d*cos(look),cy=altitude(x,z)
- let slope=orientation(x,z,look)[0]
+ let slope=jump?jump.pitch*.6:orientation(x,z,look)[0]
  cameraGrade=fresh?slope:mix(cameraGrade,slope,1-Math.exp(-stepTime*8))
  let incline=flight?-(mobile&&cam.aspect>1?.22:.33)*wingSpan:cameraGrade
  if(flight&&d>0){d+=wingSpan*3;height+=wingSpan*(mobile&&cam.aspect>1?.45:1.3)}
@@ -3675,4 +3763,4 @@ function frame(now){
  if(idx===21)car.userData.tail.position.y=state==='menu'?0:clamp((abs(speed)-18)/60,0,1)*.14
  fillLight();lamps();lighting(car.position.x,car.position.z);wind.value=sea.uniforms.clock.value=now*.001;cam.updateProjectionMatrix();sky.position.copy(cam.position);draw();if(!ready){ready=true;$('splash').hidden=true}requestAnimationFrame(frame)
 }
-enableTouch();initOptions();prepareAuto();let ready=false;Promise.all(pending).then(()=>{mapSelect(0);setMode(0);choose(21);requestAnimationFrame(frame)})
+onresize=resize;resize();enableTouch();initOptions();prepareAuto();let ready=false;Promise.all(pending).then(()=>{mapSelect(0);setMode(0);choose(21);requestAnimationFrame(frame)})

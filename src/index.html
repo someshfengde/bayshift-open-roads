@@ -12,6 +12,10 @@
 <style>
 #options{position:fixed;z-index:2;right:calc(3vw + 112px);top:4vh;border:1px solid #ffffff38}#options,#sound{padding:11px 15px;font-size:14px}
 #settings{position:fixed;inset:0 auto 0 0;margin:auto auto auto max(3vw,12px);background:linear-gradient(145deg,#14283bf7,#09131ff7);color:white;border:1px solid #c3e2ff42;border-radius:18px;padding:clamp(16px,3vh,30px);width:min(448px,94vw);max-height:94vh;overflow-y:auto;box-shadow:0 22px 90px #040c1866}
+#settings[open]{display:flex;flex-direction:column;overflow:hidden}
+#settingsBody{overflow-y:auto;overscroll-behavior:contain;min-height:0;scroll-padding:6px}
+#settings #apply{flex-shrink:0}
+@media(max-height:460px){#settings h2{font-size:24px;margin:0 0 6px}#settings h3{margin:9px 0 5px}}
 #settings::backdrop{background:linear-gradient(90deg,#0609117a,transparent 80%)}
 #settings h2{font-size:32px;margin:5px 0 18px}#settings h3{color:#ffc88a;font-size:11px;letter-spacing:.15em;text-transform:uppercase;margin:17px 0 11px}
 #settings button{padding:10px 5px;font-size:14px;background:#ffffff12}
@@ -31,10 +35,12 @@ body.tuning #menu,body.tuning #end,body.tuning #sound,body.tuning #options,body.
 </style>
 <button id=options>Settings</button>
 <dialog id=settings aria-labelledby=settingTitle>
-<button id=defaults>Reset</button>
+<div id=settingsBody><button id=defaults>Reset</button>
 <small class=mint>BAYSHIFT　/　OPTIONS</small><h2 id=settingTitle>Settings</h2>
 <h3>Weather　·　H</h3>
 <div class=chips id=weatherButtons></div>
+<h3 id=rampLabel>Free Roam ramps</h3>
+<div class=chips id=rampButtons role=group aria-labelledby=rampLabel></div>
 <h3>Graphics</h3>
 <div class=chips id=qualityButtons></div>
 <label>Render scale<input type=range id=scalePct min=60 max=125 step=5><output id=scalePctOut></output></label>
@@ -45,7 +51,7 @@ body.tuning #menu,body.tuning #end,body.tuning #sound,body.tuning #options,body.
 <label>Master<input type=range id=volume min=0 max=100><output id=volumeOut></output></label>
 <label>Engine<input type=range id=motors min=0 max=100><output id=motorsOut></output></label>
 <label>Road &amp; effects<input type=range id=effectsVol min=0 max=100><output id=effectsVolOut></output></label>
-<button id=apply>Done</button>
+</div><button id=apply>Done</button>
 </dialog>
 
 <style>.pad,#touchBar,#photoBtns{display:none}
@@ -56,10 +62,23 @@ body.tuning #menu,body.tuning #end,body.tuning #sound,body.tuning #options,body.
  --foot:max(4vh,calc(env(safe-area-inset-bottom) + 8px));
  --unit:min(20.5vw,clamp(70px,17vmin,114px));
  --gap:clamp(6px,1.4vmin,12px);
+ --tool:clamp(42px,7vmin,56px);
+ --tool-gap:var(--gap);
+ --pedal-height:calc(var(--unit)*1.07);
+ --assist-height:max(44px,calc(var(--unit)*.54));
  overscroll-behavior:none;-webkit-text-size-adjust:100%;-webkit-touch-callout:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent
 }
-.touch button,.touch #map{touch-action:manipulation}
-.touch #view,.touch #hud,.touch .pad button{touch-action:none}
+/* Scroll menus normally, but don't interpret repeated taps as browser zoom. */
+.touch,.touch button,.touch dialog{touch-action:manipulation}
+.touch #view,.touch #hud,.touch #hud button,.touch #map,.touch #photoBtns button,
+.touch #settings input[type=range]{touch-action:none}
+.touch #settings select{font-size:16px}
+.touch #end{pointer-events:auto;overscroll-behavior:contain}
+.touch #menu #prev,.touch #menu #next{min-width:44px}
+.touch #menu .row{max-width:100%;flex-wrap:wrap}
+.touch #menu #swatches{flex-wrap:nowrap}
+.touch #menu #swatches button{position:relative}
+.touch #swatches button::before{content:"";position:absolute;inset:-5px;border-radius:50%}
 .touch #hud{padding:var(--top) var(--right) var(--foot) var(--left)}
 .touch #keys,.touch #help,.touch #photo{display:none}
 .touch #touchBar,.touch #photoBtns{display:flex;position:absolute;right:var(--right);top:var(--top);gap:var(--gap)}
@@ -68,22 +87,23 @@ body.tuning #menu,body.tuning #end,body.tuning #sound,body.tuning #options,body.
  color:#fff;border:1px solid #ffffff4d;border-radius:14px;display:flex;align-items:center;justify-content:center;
  padding:0;box-shadow:0 3px 11px #03070b33,inset 0 1px 1px #ffffff19
 }
-.touch #touchBar button,.touch #photoBtns button{height:clamp(42px,7vmin,56px);aspect-ratio:1}
-.touch #photoBtns #leavePhoto{aspect-ratio:auto;padding:0 20px;background:#e8521d}
+.touch #touchBar button,.touch #photoBtns button{height:var(--tool);width:var(--tool)}
+.touch #touchBar{gap:var(--tool-gap)}
+.touch #photoBtns #leavePhoto{width:auto;padding:0 20px;background:#e8521d}
 .touch #photoBtns{font-size:19px}
 .touch #touchBar svg,.touch .pad svg{width:52%;fill:none;stroke:currentColor;stroke-linejoin:round;stroke-linecap:round;stroke-width:2.3;pointer-events:none}
 .touch #touchBar button:active,.touch #photoBtns button:active{background:#fc672c}
 .touch .pad{display:grid;position:absolute;grid-template-columns:repeat(2,var(--unit));gap:var(--gap);bottom:var(--foot)}
 .touch #wheel{left:var(--left)}
 .touch #pedals{right:var(--right)}
-.touch .pad button{height:calc(var(--unit)*1.07);font-size:clamp(11px,2.25vmin,15px);font-weight:900;letter-spacing:.055em;flex-direction:column;border-radius:23%;text-shadow:0 1px 4px #14212fb8}
+.touch .pad button{height:var(--pedal-height);font-size:clamp(11px,2.25vmin,15px);font-weight:900;letter-spacing:.055em;flex-direction:column;border-radius:23%;text-shadow:0 1px 4px #14212fb8}
 .touch #wheel svg{stroke-width:3.2}
 .touch #pedals svg{width:41%;stroke-width:3}
-.touch #pedals button:is([data-pad=drift],[data-pad=nitro]){height:max(41px,calc(var(--unit)*.54));border-radius:13px;font-style:italic}
+.touch #pedals button:is([data-pad=drift],[data-pad=nitro]){height:var(--assist-height);border-radius:13px;font-style:italic}
 .touch #pedals [data-pad=gas]{background:linear-gradient(150deg,#ff8034e3,#dd400fe3);border-color:#ffce9d}
 .touch #pedals [data-pad=nitro]{color:#8fffe8;border-color:#76f4d8b0}
 .touch #pedals [data-pad=drift]{color:#ffd3a6}
-.touch #hud .pad .down{background:#8bf5db;color:#102030;text-shadow:none;transform:scale(.945);border-color:#fff}
+.touch #hud .pad .down{background:#8bf5db;color:#102030;text-shadow:none;box-shadow:inset 0 0 0 3px #ffffff70;border-color:#fff}
 .touch #map{pointer-events:auto;position:absolute;top:calc(var(--top) + clamp(50px,8vmin,74px));bottom:auto;left:var(--left);width:clamp(80px,21vmin,148px);border-radius:12px;padding:3px}
 .touch #task{font-size:clamp(15px,2.65vmin,22px);max-width:42vw}
 .touch #task small{font-size:10px}
@@ -120,8 +140,8 @@ body.tuning #menu,body.tuning #end,body.tuning #sound,body.tuning #options,body.
 .touch #hint{max-width:330px}
 .touch #menu #go{width:min(340px,45vw)}
 @media(orientation:portrait){
-.touch #menu{background:linear-gradient(#07121bd9,transparent 24%,#06111a08 32%,#081322df 53%,#07121b 90%);justify-content:flex-start;align-items:center;gap:clamp(6px,1.18vh,14px)}
-.touch #menu>div:first-child{align-self:flex-start;margin-bottom:clamp(70px,calc(65vh - 273px),39vh)}
+.touch #menu{background:linear-gradient(#07121bd9,transparent 24%,#06111a08 25%,#081322aa 34%,#081322df 53%,#07121b 90%);justify-content:flex-start;align-items:center;gap:clamp(6px,1.18vh,14px)}
+.touch #menu>div:first-child{align-self:flex-start;margin-bottom:clamp(40px,calc(100dvh - 520px - var(--top) - var(--foot)),36dvh)}
 .touch #menu>div:first-child small{display:none}
 .touch #menu h1{font-size:clamp(31px,8.6vw,66px)}
 .touch #menu>div:nth-child(2){text-align:center;text-shadow:0 2px 7px #03101a}
@@ -132,12 +152,14 @@ body.tuning #menu,body.tuning #end,body.tuning #sound,body.tuning #options,body.
 .touch #hint{text-align:center;font-size:12px;min-height:0;max-width:min(98%,380px)}
 .touch #menu #go{width:min(100%,395px);padding:14px 19px}
 .touch #menu small{font-size:10px}
-.touch #task{max-width:40vw}
+.touch #task{max-width:calc(100% - var(--left) - var(--right) - 5 * (var(--tool) + var(--tool-gap)));line-height:1.22}
+.touch #menu .row{justify-content:center}
+.touch #menu .row button:not(#swatches button){min-height:clamp(35px,5.6dvh,44px)}
 .touch #map{top:calc(var(--top) + 69px)}
 .touch #speed{left:auto;right:var(--right);top:calc(var(--top) + 66px);bottom:auto;transform:none;text-align:right}
 .touch #arrow{top:calc(var(--top) + 82px);left:47%}
-.touch #message{top:27%;max-width:84vw}
-.touch #driftRead{top:34%}
+.touch #message{top:max(27%,calc(var(--top) + 75px + clamp(80px,21vmin,148px)));max-width:84vw;width:max-content}
+.touch #driftRead{top:max(34%,calc(var(--top) + 102px + clamp(80px,21vmin,148px)))}
 .touch #region{flex-direction:column;overflow:auto;justify-content:safe center;gap:13px}
 .touch #region>div{max-width:min(100%,430px);max-height:none}
 .touch #region>*{flex-shrink:0}
@@ -149,14 +171,14 @@ body.tuning #menu,body.tuning #end,body.tuning #sound,body.tuning #options,body.
 .touch #settings{margin:auto}
 }
 @media(orientation:landscape) and (max-height:620px){
-.touch #menu{gap:5px;justify-content:safe center}
+.touch #menu{gap:clamp(3px,calc(5dvh - 14px),7px);justify-content:safe center}
 .touch #menu h1{font-size:clamp(28px,8vh,40px)}
 .touch #menu>div:first-child small,.touch #menu>small,.touch #hint{display:none}
 .touch #menu #name{font-size:18px}
 .touch #menu #spec{font-size:11px}
-.touch #menu .row button{padding:7px 8px;font-size:12px}
+.touch #menu .row button{padding:clamp(6px,calc(6dvh - 14px),13px) 8px;font-size:12px}
 .touch #menu #swatches button{width:23px;height:23px}
-.touch #menu #go{font-size:16px;padding:10px 16px;width:min(295px,45vw)}
+.touch #menu #go{font-size:16px;padding:9px 16px;width:min(295px,45vw)}
 .touch #num{font-size:9px}
 .touch #end{gap:5px}
 .touch #end h2{font-size:26px}
@@ -169,22 +191,19 @@ body.tuning #menu,body.tuning #end,body.tuning #sound,body.tuning #options,body.
 @media(max-width:390px){
 .touch #menu .row button{padding:9px 7px;font-size:12px}
 .touch #menu #swatches button{width:24px;height:24px}
-.touch #menu>div:first-child{margin-bottom:clamp(52px,calc(75vh - 366px),34vh)}
 .touch #menu #spawn{gap:3px}
 .touch #menu #spawn small{margin-right:1px}
 .touch #menu h1{font-size:8vw}
-.touch #touchBar{gap:4px}
-.touch #touchBar button{height:38px}
 .touch #options,.touch #sound{font-size:11px;padding:5px 8px}
 .touch #sound{width:74px}
 .touch #options{right:calc(var(--right) + 79px)}
 .touch #task{font-size:13px}
 }
 @media(orientation:portrait) and (max-height:735px){
-.touch #menu>div:first-child{margin-bottom:calc(25vh - 24px)}
+.touch #menu>div:first-child{margin-bottom:clamp(10px,calc(100dvh - 402px - var(--top) - var(--foot)),24dvh)}
 .touch #menu{gap:5px}
 .touch #menu .row button{min-height:30px;padding:7px}
-.touch #menu #swatches button{min-height:23px;width:23px;height:23px}
+.touch #menu #swatches button{min-height:25px;width:25px;height:25px}
 .touch #menu #name{font-size:19px}
 .touch #menu #go{padding:11px 18px}
 .touch #menu>small{display:none}
@@ -192,7 +211,7 @@ body.tuning #menu,body.tuning #end,body.tuning #sound,body.tuning #options,body.
 }
 .touch #speed{text-shadow:0 1px 5px #000,0 0 8px #0009}
 .touch #settings h3{line-height:1.4}
-.touch #settings #apply{position:sticky;bottom:0;box-shadow:0 4px 12px #0a182980}
+.touch #settings #apply{box-shadow:0 4px 12px #0a182980}
 </style><div id=splash><h1>BAY<em>SHIFT</em></h1><small>Lighting the waterfront…</small></div><canvas id=view></canvas>
 <section id=menu><div><small class=mint>/// &nbsp; GRAND TOUR</small><h1>BAY<em>SHIFT</em></h1></div>
 <div><small id=num></small><h2 id=name></h2><div id=spec></div></div>
@@ -209,12 +228,19 @@ body.tuning #menu,body.tuning #end,body.tuning #sound,body.tuning #options,body.
 #flight{position:absolute;top:10%;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:6px;pointer-events:auto;font-weight:bold}
 #flight button{background:#061626dc;border:1px solid #8fffe8;color:#9cffe9;padding:10px 14px;font-size:13px;touch-action:none}
 #altKeys{display:flex;gap:4px}#heightRead{font:700 13px monospace;color:white;text-shadow:0 1px 4px black;white-space:nowrap}
-.touch #flight{top:calc(var(--top) + 53px);left:auto;right:var(--right);transform:none}
+.touch #flight{top:calc(var(--top) + var(--tool) + var(--gap));left:auto;right:var(--right);transform:none}
 .touch #flight button{height:43px;min-width:44px;padding:5px 9px}
 .touch #altKeys span{display:none}#flight button.down,#flight #fly.ready{background:#86fddd;color:#071623}
-@media(max-width:500px){.touch #flight{top:calc(var(--top) + 59px)}}
+@media(orientation:portrait){
+ .touch #flight{top:auto;bottom:calc(var(--foot) + var(--pedal-height) + var(--assist-height) + 2 * var(--gap))}
+}
+@media(orientation:landscape){
+ .touch #hud:has(#flight:not([hidden])) #message{top:calc(var(--top) + var(--tool) + 50px + var(--gap))}
+}
 #touchBar #horn.down{background:#81fce0;color:#102030}
-@media(max-width:410px){.touch #touchBar button{height:34px}.touch #touchBar{gap:3px}}
+@media(max-width:450px){
+ .touch{--tool:clamp(36px,10.6vw,42px);--tool-gap:4px}
+}
 </style>
 <section id=hud hidden><div hidden id=flight><div id=heightRead></div><button id=fly>Fly</button><div id=altKeys hidden><button data-pad=down aria-label="Descend"><span>Q </span>↓</button><button data-pad=up aria-label="Climb"><span>E </span>↑</button></div></div><nav id=touchBar aria-label="Drive controls">
 <button data-pad=horn id=horn aria-label="Horn"><svg viewBox="0 0 24 24"><path d="M3 9h5l8-5v16l-8-5H3zM19 8q4 4 0 8"/></svg></button>
