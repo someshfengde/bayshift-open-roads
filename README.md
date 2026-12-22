@@ -14,13 +14,19 @@ Select the next car, Stratos VT, and start Free Roam. Press F or tap Fly for ver
 
 Hold J or the horn button to sound the horn. Drivers check for space before moving aside. They also watch for vehicles crossing their path and slow down when closing in on a slower car. Pedestrians may step away from an approaching vehicle.
 
-Light impacts knock pedestrians down temporarily. Severe impacts can be fatal, without gore. Trees fall when hit and take some speed off the car. Restarting a drive restores the trees and pedestrians.
+Light impacts knock pedestrians down temporarily. Severe impacts can be fatal, without gore. Trees, streetlights and traffic signals fall on impact. The car loses a little speed and takes no damage. Restarting a drive restores the streets.
 
 ## Jumps and ramps
 
 Drive fast over the crest of a hill to catch air. The car carries its momentum until it meets the road again. Slow approaches and flat stretches keep the wheels on the ground.
 
-In Settings, switch **Free Roam ramps** on to see the six orange ramps on the road and map. Approach from the south, heading north. The switch defaults to Off and saves in your browser. Stunts always has ramps. Hill jumps work with either setting.
+In Settings, switch **Free Roam ramps** on to see 29 orange ramps on each map, including six on Summit and six on Coast. Follow the arrows on the map and the chevrons on each ramp. Use nitro on a straight approach for bigger jumps. The switch defaults to Off and saves in your browser. Stunts always has ramps. Hill jumps work with either setting.
+
+## Night driving and water
+
+Select **Settings → Time & weather → Night** or press **H** to cycle through the six presets. Headlights come on automatically. Knocking down a streetlight puts it out.
+
+A fast jump can carry the car across the channel. Shallows slow the car and you can steer back out. In deep water the car floats briefly before returning to a nearby road. Press **R** or tap Reset for immediate recovery.
 
 ## Phone and tablet
 
