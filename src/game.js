@@ -773,6 +773,9 @@ vec2 st=gl_FragCoord.xy/dims;
  vec2 mirrorUV=vec2(st.x+.007*wave,1.-st.y+.029*wave+min(.2,1.5/distance(pos,cameraPosition)));
  float farSea=smoothstep(525.,720.,max(abs(cameraPosition.x),abs(cameraPosition.z)));
  c=mix(mix(c,textureLod(seaMirror,clamp(mirrorUV,.001,.999),2.).rgb,.67),mix(vec3(.006,.155,.202),vec3(.037,.266,.352),f)*(.88+.12*wave)+vec3(.72,.89,.98)*smoothstep(1.65,2.08,wave)*.43,farSea);
+ float nearWater=1.-smoothstep(7.,62.,length(pos-cameraPosition));
+ vec3 tint=mix(vec3(.009,.086,.117),vec3(.014,.179,.206),.5+.23*wave);
+ c=mix(c,tint+.32*c/(1.+c),nearWater*(1.-.84*night));
  c=mix(c,vec3(.65,.65,.62),smoothstep(70.,1160.,length(pos-cameraPosition)));
  c*=mix(vec3(1.),vec3(.19,.29,.41),night);
  float foam=0.;
@@ -785,7 +788,10 @@ vec2 st=gl_FragCoord.xy/dims;
  if(abs(wake.w)>.01){
  vec2 offset=p-wake.xy,axis=vec2(sin(wake.z),-cos(wake.z));
  float tail=-dot(offset,axis)*sign(wake.w);
- float edge=abs(dot(offset,vec2(axis.y,-axis.x)))-1.-tail*.35+.2*wave;
+ float across=abs(dot(offset,vec2(axis.y,-axis.x)));
+ float edge=across-1.-tail*.35+.2*wave;
+ float churn=across-.65-.17*wave;
+ foam+=abs(wake.w)*exp(-churn*churn*4.)*smoothstep(1.9,2.9,tail)*(1.-smoothstep(3.,13.,tail))*(1.+.35*sin(tail*7.-clock*16.));
  foam+=abs(wake.w)*exp(-edge*edge*1.7)*smoothstep(-2.,1.,tail)*(1.-smoothstep(1.,13.,tail));
  }
  c+=vec3(.65,.84,.94)*foam*(.52+.26*wave)*(1.-.56*night);
@@ -870,6 +876,8 @@ fleet.push(['Lamborghini Aventador','Supercar',395,0xffb500,2.04,4.8,1.18])
 const factory=[0xd7350b,0xb71521,0xe0e0db,0x65696d,0xffc032,0xe22439,0x1b83ee,0x9146be,0xfcbe11,0x21242b,0x242635,0x267cc5,0x225339,0x287644,0xdce0e3,0x9a61d3,0xc50b14,0xc91a11,0xad1d21,0x74ca21,0xffb500]
 fleet.forEach((a,i)=>a[3]=factory[i]);fleet[0][0]='458 Italia';fleet[0][4]=1.94;fleet[0][5]=4.52;fleet[0][6]=1.22
 fleet.push(['Apex R1','Hyper concept',520,0xff3815,2.14,4.92,1.19],['Stratos VT','Flying GT',450,0xc5e9ff,2.14,4.92,1.28])
+const manta=fleet.length
+fleet.push(['Manta RX','Amphibious GT',385,0x00bac7,2.2,5.17,1.36])
 function customize(root,i,shell,scale,dispose){
  let [,kind,,,w,l,h]=fleet[i],bus=i===16||i===18,utility=bus||i===14||i===17,fast=['Sport','Coupe','Muscle'].includes(kind)
  // Cast against the actual coachwork to follow the curvature of the bumper.
@@ -1098,7 +1106,8 @@ function walk(){
 
 const wheelCache=new Map(),wheelFinish=new T.MeshStandardMaterial({vertexColors:true,metalness:.51,roughness:.43})
 // Original concept bodies. Loft longitudinal stations over sculpted half sections.
-function concept(root,c,jet,wheels,dispose){
+function concept(root,c,jet,wheels,dispose,marine){
+ const pods=root.userData.pods=[],pumps=root.userData.pumps=[]
  const own=o=>(dispose.push(o),o),paint=own(glossy.clone()),ink=own(standard(0x080e18,.47,.26)),rubber=own(standard(0x111217,.02,.73))
  paint.color.setHex(c);paint.metalness=.51;paint.roughness=.19
  const glass=own(new T.MeshPhysicalMaterial({color:0x081628,metalness:.55,roughness:.105,clearcoat:1,envMapIntensity:1.23}))
@@ -1126,6 +1135,59 @@ function concept(root,c,jet,wheels,dispose){
  g.setIndex(ids);g.computeVertexNormals();put(g,m,0,0,0,p)
  }
  const ax=1.48
+ // Manta RX: a shallow V keel between two spray rails and a wraparound canopy.
+ if(marine){
+ const ceramic=own(standard(0xe6eee9,.32,.24)),copper=own(standard(0xff6121,.48,.21))
+ function loft(m,stations){
+ let path=new T.CatmullRomCurve3(stations.map(([z,w,y])=>new V(z,w,y)))
+ let height=new T.CatmullRomCurve3(stations.map(([z,w,y,h])=>new V(z,h,0)))
+ surface(m,64,48,(t,u)=>{
+ let {x:z,y:w,z:y}=path.getPoint(t),a=u*pi*2
+ let round=v=>Math.sign(v)*abs(v)**.68
+ return [w*round(sin(a)),y+height.getPoint(t).y*round(cos(a)),z]
+ })
+ }
+ loft(ink,[[-2.59,.01,.51,.01],[-2.11,.7,.42,.21],[-1,.81,.34,.23],[1.6,.8,.33,.21],[2.38,.88,.42,.22],[2.41,.01,.4,.01]])
+ loft(paint,[[-2.61,.01,.56,.01],[-2.39,.63,.546,.122],[-1.59,.98,.653,.181],[-.53,1,.655,.168],[.57,1.005,.658,.184],[1.45,1.053,.674,.21],[2.28,.974,.622,.186],[2.4,.91,.62,.142],[2.41,.01,.637,.01]])
+ loft(glass,[[-1.48,.01,.78,.01],[-1.14,.58,.838,.075],[-.32,.759,1.015,.287],[.47,.749,1.036,.292],[1.29,.62,.903,.135],[1.88,.05,.83,.01]])
+ loft(ceramic,[[-.35,.01,1.29,.003],[-.12,.402,1.314,.022],[.48,.449,1.328,.027],[.95,.27,1.232,.024],[1.1,.01,1.17,.005]])
+ bar(ink,0,.578,2.4,1.796,.248,.073)
+ bar(red,0,.679,2.443,1.72,.034,.025)
+ bar(led,0,.576,2.444,.26,.024,.019)
+ for(let s of sides){
+ line(ceramic,.037,[[s*.02,.572,-2.59],[s*.73,.618,-2.32],[s*1.009,.681,-1.65],[s*1.005,.683,-.65],[s*1.018,.679,.73],[s*1.076,.717,1.57],[s*.941,.718,2.36]])
+ line(ink,.045,[[s*.04,.552,-2.59],[s*.594,.594,-2.41],[s*.898,.653,-2.103],[s*.987,.689,-1.86]])
+ line(led,.022,[[s*.155,.563,-2.594],[s*.573,.605,-2.446],[s*.871,.649,-2.19],[s*.954,.684,-2.02]])
+ line(copper,.024,[[s*.23,.67,-2.21],[s*.34,.822,-1.625],[s*.44,.862,-1.236]])
+ line(paint,.042,[[s*.76,.806,-.82],[s*.739,1.126,-.21],[s*.57,1.273,.15],[s*.68,1.18,.67],[s*.93,.883,1.512],[s*.958,.797,2.165]])
+ line(ink,.034,[[s*.76,.823,-.59],[s*.96,.949,-.665],[s*1.045,.948,-.69]])
+ put(new T.SphereGeometry(1,18,12),ceramic,s*1.055,.949,-.696).scale.set(.129,.053,.091)
+ // Side floats travel outboard as the wheels fold into their arches.
+ let pod=new T.Group();root.add(pod);pods.push(pod)
+ pod.position.set(s*.922,.416,0)
+ for(let [m,h,r,d] of [[ink,-.059,.17,.994],[paint,.038,.153,1.012],[ceramic,.112,.079,.978]]){
+ put(new RoundedBoxGeometry(.324,r,d*1.96,5,.077),m,0,h,0,pod)
+ }
+ line(copper,.022,[[s*.141,.028,-.951],[s*.166,.028,0],[s*.141,.028,.951]],pod)
+ for(let z of [-.59,.59])bar(graphite,-s*.18,0,z,.49,.091,.137,pod)
+ for(let k=0;k<6;k++)bar(ink,s*.329,.886-.011*k,1.569+k*.1,.575,.034,.062).rotation.x=.1
+ let fin=new T.Shape()
+ fin.moveTo(1.13,.79);fin.lineTo(2.053,1.198);fin.lineTo(2.245,1.18);fin.lineTo(2.353,.727);fin.closePath()
+ put(new T.ExtrudeGeometry(fin,{depth:.066,bevelThickness:.012,bevelSize:.014,bevelSegments:3}),paint,s*.873,0,0).rotation.y=-pi/2
+ line(copper,.021,[[s*.873,.853,1.255],[s*.873,1.19,2.05],[s*.873,1.187,2.223]])
+ line(red,.018,[[s*.885,.67,2.417],[s*.875,.864,2.342],[s*.863,1.114,2.27]])
+ // Twin steerable jet outlets under the transom.
+ let pump=new T.Group();root.add(pump);pumps.push(pump);pump.position.set(s*.655,.406,2.335)
+ put(new T.CylinderGeometry(.196,.228,.36,40),graphite,0,0,0,pump).rotation.x=pi/2
+ put(new T.CylinderGeometry(.155,.155,.026,40),ink,0,0,.18,pump).rotation.x=pi/2
+ for(let [m,r] of [[polished,.19],[led,.15]])put(new T.TorusGeometry(r,.012,8,40),m,0,0,.197,pump)
+ for(let k=-2;k<=2;k++)bar(graphite,0,k*.047,.2,.255-abs(k)*.034,.012,.021,pump)
+ for(let z of [-ax,ax]){
+ line(paint,.068,Array.from({length:21},(_,j)=>[s*.985,.385+.487*sin(pi*j/20),z+.496*cos(pi*j/20)]))
+ }
+ }
+ }
+ if(!marine){
  // Cross sections run from left sill over the shoulder to the right sill.
  const profile=new T.CatmullRomCurve3([[-2.43,.76,.41],[-2.23,.955,.535],[-1.6,1.046,.625],[-.76,.989,.683],[0,.934,.74],[.91,1.03,.756],[1.51,1.078,.76],[2.06,1.04,.716],[2.37,.953,.67]].map(a=>new V(...a)))
  function deck(t,u){
@@ -1169,6 +1231,9 @@ function concept(root,c,jet,wheels,dispose){
  nozzle.rotation.x=pi/2
  put(new T.TorusGeometry(.113,.012,8,40),jet?led:polished,s*.697,.316,2.453)
  if(!jet)bar(ink,s*.583,.802,1.988,.05,.317,.099,tail).rotation.x=.36
+ }
+ }
+ for(let s of sides){
  for(let z of [-ax,ax]){
  let wheel=new T.Group();root.add(wheel);wheels.push(wheel);wheel.position.set(s*.884,.393,z)
  function disk(m,r,w,x){
@@ -1214,6 +1279,7 @@ function concept(root,c,jet,wheels,dispose){
 
  }
  }
+ if(!marine){
  // Tinted teardrop canopy and exposed roof spine.
  function canopy(t,u){
  let f=sin(pi*t)**.83,w=.55+.24*f,h=(jet?.565:.49)*f
@@ -1231,8 +1297,9 @@ function concept(root,c,jet,wheels,dispose){
  bar(paint,0,.967,2.192,2.05,.035,.057,tail)
  bar(red,0,.933,2.228,.585,.016,.018,tail)
  }
+ }
  // Batch static geometry by finish within each independently animated assembly.
- for(let p of [root,tail,...wings,...wheels,...wings.flatMap(w=>w.children.filter(v=>v.isGroup))]){
+ for(let p of [root,tail,...pods,...pumps,...wings,...wheels,...wings.flatMap(w=>w.children.filter(v=>v.isGroup))]){
  let groups=new Map()
  for(let o of p.children.filter(v=>v.isMesh)){
  if(!groups.has(o.material))groups.set(o.material,[])
@@ -1251,7 +1318,7 @@ function vehicle(i,c,simple=false){
  function add(g,m,parent=root){
  let mesh=new T.Mesh(g,m);mesh.castShadow=m!==glassMat;mesh.receiveShadow=true;parent.add(mesh);return mesh
  }
- if(i>=21){concept(root,c,i===22,wheels,dispose)}else if(i===20){
+ if(i>=21){concept(root,c,i===22,wheels,dispose,i===manta)}else if(i===20){
  for(let {g,m,wheel,loc} of bulls){
  let mat=wheel||m===glassMat?m:bullPaint(m,c)
  if(mat!==m)dispose.push(mat)
@@ -2768,19 +2835,23 @@ function select(id,n,fn){[...$(id).children].forEach((b,j)=>{b.classList.toggle(
 function choose(i,color){
  if(car)remove(car);idx=(i+fleet.length)%fleet.length
  let [name,type,v,c,w,l,h]=fleet[idx];paint=color??c;car=vehicle(idx,paint);stow()
- $('num').textContent=String(idx+1).padStart(2,'0')+' / 23　 •　'+type
- $('name').textContent=name;$('spec').textContent=v+' km/h　 •　 '+Math.round(v*1.45)+' km/h with nitro'+(idx===22?' · Fly in Free Roam':'')
+ $('num').textContent=String(idx+1).padStart(2,'0')+' / '+fleet.length+'　 •　'+type
+ $('name').textContent=name;$('spec').textContent=v+' km/h　 •　 '+Math.round(v*1.45)+' km/h with nitro'+(idx===22?' · Fly in Free Roam':idx===manta?' · Auto water jets':'')
  $('swatches').replaceChildren()
  for(let col of new Set([c,0xff4718,0xffc600,0x3ce9cd,0x4889ff,0xee50b4,0xffffff,0x242836])){
  let b=document.createElement('button');b.style.background='#'+col.toString(16).padStart(6,'0');b.title='Paint '+b.style.background;b.className=col===paint?'active':'';b.onclick=()=>choose(idx,col);$('swatches').append(b)}
  select('cars',idx,j=>{choose(j);$('list').hidden=true})
  car.position.set(4,0,48);car.rotation.y=-1.32
+ if(mode===0)driveHint()
 }
 fleet.forEach(([name,type,v,c],i)=>{let b=document.createElement('button');b.innerHTML=name+'<small>'+type+' · '+v+' km/h</small>';b.style.setProperty('--paint','#'+c.toString(16).padStart(6,'0'));$('cars').append(b)})
 $('garage').onclick=()=>$('list').hidden=false;$('close').onclick=()=>$('list').hidden=true
 $('prev').onclick=()=>choose(idx-1);$('next').onclick=()=>choose(idx+1)
 function mapSelect(n){city=n;select('city',city,mapSelect);build();reflect();setSky()}
-function setMode(n){mode=n;syncRamps();trafficUI();select('modes',mode,setMode);$('spawn').hidden=n!==0;$('hint').textContent=[mobile?'Tap the map to travel. Hold Brake to reverse.':'Press G for the map and nine fast-travel stops.','Beat three rivals through the green rings. Follow the arrow and cut corners where you can.','Reach three fares and their destinations in 3 minutes. Slow below 35 km/h inside each ring.','Get the longest jump in 90 seconds. Follow the orange ramp arrows and use nitro.',mobile?'Steer and hold Drift. Slide back to Gas to regain grip.':'Turn and tap Space to slide. Keep the throttle on and countersteer to hold the drift.'][n]}
+function driveHint(){
+ $('hint').textContent=idx===manta?'Start in City and drive straight into the bay. Water jets engage automatically.':mobile?'Tap the map to travel. Hold Brake to reverse.':'Press G for the map and nine fast-travel stops.'
+}
+function setMode(n){mode=n;syncRamps();trafficUI();select('modes',mode,setMode);$('spawn').hidden=n!==0;$('hint').textContent=['','Beat three rivals through the green rings. Follow the arrow and cut corners where you can.','Reach three fares and their destinations in 3 minutes. Slow below 35 km/h inside each ring.','Get the longest jump in 90 seconds. Follow the orange ramp arrows and use nitro.',mobile?'Steer and hold Drift. Slide back to Gas to regain grip.':'Turn and tap Space to slide. Keep the throttle on and countersteer to hold the drift.'][n];if(n===0)driveHint()}
 let mixBus=null
 function audio(){
  if(!sound)return
@@ -2860,10 +2931,10 @@ function mixAudio(dt){
  b.bank.forEach(({hz,g,ratio},i)=>{tune(hz,pitch*ratio,.049);tune(g,volumes[i]*load)})
  tune(b.filter,370+rev*1160+throttle*480)
  tune(b.rumble.g,load*.37);tune(b.rumble.hz,pitch*1.19)
- tune(b.road.g,.25*min(1,v/48)*(onTarmac(x,z)?1:1.65))
+ tune(b.road.g,afloat?0:.25*min(1,v/48)*(onTarmac(x,z)?1:1.65))
  tune(b.air.g,.14*min(1,v/97));tune(b.boost.g,boost?.14:0)
  tune(b.tire.hz,970+abs(slip)*760+sin(now*39)*46)
- tune(b.rain.g,options.weather===3?.109:0)
+ tune(b.rain.g,(options.weather===3?.109:0)+(afloat?.21*min(1,v/36):0))
  let closest=38,side=0,passV=0
  for(let {t} of pool)if(t?.visible){
  let a=t.x-x,c=t.z-z,d=hypot(a,c)
@@ -2889,7 +2960,7 @@ function clear(){chase=arm=null;lastBlock=-10;rebound=0;contactUntil=-1;lastImpa
 let travel=0,spin=0,slip=0,loss=0,chain=0,driftSum=0,grace=0,prevSkid=null
 const wrap=a=>Math.atan2(sin(a),cos(a))
 function drivetrain(dt,gas,brake,hand,turn,paved){
- const v=abs(speed),wheelbase=fleet[idx][5]*.59,heavy=wheelbase>3.4,tune=idx===21?1.73:idx===22?1.44:1,grip=(paved?1:.60)*tune
+ const v=abs(speed),wheelbase=fleet[idx][5]*.59,heavy=wheelbase>3.4,tune=idx===21?1.73:idx===22?1.44:idx===manta?1.37:1,grip=(paved?1:.60)*tune
  const steerMax=clamp(.68/(1+v*.072),.075,.63)
  let steerAngle=steer*steerMax*Math.sqrt(tune)
  let breakaway=hand&&v>6&&speed>0
@@ -2962,16 +3033,41 @@ function swim(dt,depth){
  resetSlide()
  }
  let immersion=min(1,depth/.73)
- speed/=1+dt*immersion*(1.36+.064*abs(speed))
+ if(idx!==manta)speed/=1+dt*immersion*(1.36+.064*abs(speed))
  let bob=.065*sin(time*4.3+x*.08)+.04*sin(time*6.1+z*.12)
- let target=seaLevel-.42+bob
+ let plane=idx===manta?smooth(3,31,abs(speed)):0
+ let target=seaLevel+(idx===manta?-.39+.183*plane:-.42)+bob*(1-.6*plane)
  vy+=((target-afloat.height)*39-vy*6.8)*dt
  afloat.height=max(seaLevel-depth,afloat.height+dt*vy)
  afloat.pitch=mix(afloat.pitch,.044*sin(time*3.9)+.04*min(1,abs(speed)/18),1-Math.exp(-dt*3.6))
  y=afloat.height-elevation(x,z)
  afloat.deep=depth>.84?afloat.deep+dt:0
- if(afloat.deep>2.8){reset();say('Back on the road')}
+ // Lift the bow against the last few metres of the quay before the tires meet land.
+ if(idx===manta&&channel(x,z)){
+ let side=Math.sign(z+100),rise=smooth(79,88.1,abs(z+100))
+ afloat.height=max(afloat.height,mix(seaLevel-.33,.079,rise))
+ afloat.pitch=mix(afloat.pitch,sin(pi*rise)*(-side*cos(heading))*.24,rise)
+ y=afloat.height-elevation(x,z)
+ }
+ if(idx!==manta&&afloat.deep>2.8){reset();say('Back on the road')}
 }
+function marineGear(dt){
+ let gear=car.userData
+ let target=afloat?min(1,depthAt(x,z)*1.8)*(channel(x,z)?1-smooth(74,87,abs(z+100)):1):0
+ if(state==='play'||dt===1)gear.deployed=(gear.deployed||0)+clamp(target-(gear.deployed||0),-dt*3.6,dt*2.5)
+ let k=smooth(0,1,gear.deployed||0)
+ for(let p of gear.pods){
+ p.position.x=Math.sign(p.position.x)*(.922+.337*k)
+ p.position.y=.416-.139*k
+ }
+ for(let p of gear.pumps)p.rotation.y=steer*.33*k
+ for(let w of gear.wheels){
+ w.position.y=.393+.143*k
+ w.position.x=Math.sign(w.position.x)*(.884-.25*k)
+ w.scale.setScalar(1-.42*k)
+ }
+}
+
 function waterFrame(){
  let age=splash?time-splash.t:9
  let {impact,wake}=sea.uniforms
@@ -3066,7 +3162,7 @@ function positionCar(){
  let [pitch,bank]=orientation(x,z,heading)
  if(afloat){
  car.position.set(x,afloat.height,z)
- car.rotation.set(afloat.pitch,-heading,.032*sin(time*4.5),'YXZ')
+ car.rotation.set(afloat.pitch,-heading,.032*sin(time*4.5)+(idx===manta?steer*clamp(speed*.006,-.14,.14):0),'YXZ')
  return
  }
  let settle=clamp((time-landingAt)/.24,0,1)
@@ -3155,6 +3251,7 @@ function stow(){
  flight='';wingSpan=0
  if(car?.userData.wings)for(let w of car.userData.wings)w.visible=false
  if(car?.userData.ao)car.userData.ao.visible=true
+ if(idx===manta&&car)marineGear(1)
 }
 function landingClear(){
  if(!onTarmac(x,z)||!valid(x,z)||traffic.some(t=>hypot(t.x-x,t.z-z)<5))return false
@@ -3813,8 +3910,14 @@ function update(dt){
  time+=dt;if(time<0)return
  let forward=(!held.brake&&(keys.KeyW||keys.ArrowUp||held.gas||held.nitro||held.drift)),reverse=keys.KeyS||keys.ArrowDown||held.brake,drift=keys.Space||held.drift
  boost=(keys.ShiftLeft||keys.ShiftRight||held.nitro)&&forward
- let limit=fleet[idx][2]/3.6*(boost?1.45:1),acc=(boost?42:21)*(idx===21?1.75:idx===22?1.42:1)
- if(afloat){
+ let limit=fleet[idx][2]/3.6*(boost?1.45:1),acc=(boost?42:21)*(idx===21?1.75:idx===22?1.42:idx===manta?1.29:1)
+ if(afloat&&idx===manta){
+ // Water jets reverse thrust under braking and keep some glide off throttle.
+ let goal=reverse?-13:forward?(boost?78:54):0
+ let rate=drift?42:reverse&&speed>0?39:forward?(boost?28:19):reverse?12:4+.14*abs(speed)
+ if(drift)goal=0
+ speed+=clamp(goal-speed,-dt*rate,dt*rate)
+ }else if(afloat){
  boost=false
  let thrust=forward?1:reverse?-1:0
  speed+=dt*thrust*(afloat.deep?3:12)
@@ -3824,7 +3927,10 @@ function update(dt){
  let turn=Number(!!(keys.KeyD||keys.ArrowRight||held.right))-Number(!!(keys.KeyA||keys.ArrowLeft||held.left))
  steer+=(turn-steer)*min(1,dt*(idx>=21?17:12))
  if(flight){flyStep(dt,reverse);return}
- if(afloat){heading=wrap(heading+steer*dt*clamp(speed*.125,-.8,.8));travel=heading}
+ if(afloat&&idx===manta){
+ heading=wrap(heading+steer*dt*clamp(speed*.21,-1,1)*2.25/(1+abs(speed)*.017))
+ travel=wrap(travel+wrap(heading-travel)*(1-Math.exp(-dt*6.7)))
+ }else if(afloat){heading=wrap(heading+steer*dt*clamp(speed*.125,-.8,.8));travel=heading}
  else if(!jump)drivetrain(dt,forward,reverse,drift,turn,onTarmac(x,z))
  let dx=sin(travel)*speed*dt,dz=-cos(travel)*speed*dt
  let oldX=x,oldZ=z
@@ -3909,7 +4015,10 @@ function spawnAt(i){
  speed=y=vy=steer=air=0;resetSlide();positionCar();return
  }
 
- ;[,x,z,heading]=stops[i];speed=y=vy=steer=air=0;resetSlide();positionCar();if(traffic.length)populateAgain()
+ ;[,x,z,heading]=stops[i]
+ // Aim down a clear launch lane, away from the bridge.
+ if(idx===manta&&i===0){x=100;z=8}
+ speed=y=vy=steer=air=0;resetSlide();positionCar();if(traffic.length)populateAgain()
 }
 function openAtlas(){
  if(state==='atlas'){screen('play');return}
@@ -3945,7 +4054,7 @@ function hud(){
  $('arrow').style.transform='rotate('+(Math.atan2(a-x,z-b)-heading)+'rad)'
  }
  hudText('driftRead',chain>3?'DRIFT   '+Math.floor(chain)+'   /   '+Math.round(abs(slip)*180/pi)+'°':'')
- hudText('vel',Math.round(abs(speed)*3.6));hudText('boost',boost?'⚡ NITRO ACTIVE':speed<0?'REVERSE':mobile?'∞ NITRO':'SHIFT • ∞ NITRO')
+ hudText('vel',Math.round(abs(speed)*3.6));hudText('boost',afloat&&idx===manta?(boost?'⚡ JET BOOST':speed<0?'JET REVERSE':'WATER JETS'):boost?'⚡ NITRO ACTIVE':speed<0?'REVERSE':mobile?'∞ NITRO':'SHIFT • ∞ NITRO')
  let taskHTML='<small class=mint>'+['Free roam','Circuit race','Cab run','Stunt session','Drift park'][mode]+'</small><br>'+[city?'Crown Quay':'Sunset Bay',(cp+1)+' / '+course.length+'　 '+max(0,time).toFixed(1)+' s',(cp%2?'Drop off':'Pick up')+'　'+Math.ceil(180-time)+' s','Best '+Math.round(best)+' m　 '+Math.ceil(90-time)+' s',driftSum+' pts　'+Math.ceil(120-time)+' s'][mode]+(target?'　'+Math.round(hypot(target[0]-x,target[1]-z))+' m':'')
  if(taskHTML!==prevTask){$('task').innerHTML=taskHTML;prevTask=taskHTML}
  hudText('message',time<0?Math.ceil(-time):mode===1&&time<.8?'GO!':time<until?notice:'')
@@ -4003,6 +4112,22 @@ mistGeo.setAttribute('position',new T.BufferAttribute(mistPos,3))
 const mist=new T.Points(mistGeo,new T.PointsMaterial({size:.057,color:0xc2d7f4,transparent:true,map:halo,opacity:.35,depthWrite:false,blending:T.AdditiveBlending}))
 mist.frustumCulled=false;scene.add(mist)
 function spray(){
+ // Twin spray plumes follow the water jets. Reuse the tire spray buffer.
+ if(idx===manta&&afloat&&speed>3&&view!==2&&state!=='menu'){
+ mist.visible=true
+ let power=min(1,speed/52)
+ mist.material.size=.092;mist.material.opacity=.29+.39*power
+ for(let i=0;i<410;i++){
+ let f=(time*2.45+i*.61803)%1,side=i%2?1:-1
+ let r=side*(.655+f*(.91+.55*sin(i*53)))+steer*f*.41
+ let d=2.44+f*(1.16+5.6*power)
+ mistPos[3*i]=x+cos(heading)*r-sin(heading)*d
+ mistPos[3*i+1]=seaLevel+.065+(.2+.57*power)*sin(pi*f)*(.58+.52*cos(i*13))
+ mistPos[3*i+2]=z+sin(heading)*r+cos(heading)*d
+ }
+ mistGeo.attributes.position.needsUpdate=true;return
+ }
+ mist.material.size=.057
  mist.visible=!afloat&&!jump&&wetness.value>.45&&state!=='menu'&&abs(speed)>9&&y<.15&&view!==2
  if(!mist.visible)return
  mist.material.opacity=min(.68,abs(speed)*.009*wetness.value)
@@ -4065,7 +4190,8 @@ function frame(now){
  rainFrame(now*.001);spray();rubberFX();impacts();if(state==="play")debrisStep(stepTime)
  for(let {o,axis,i,pole} of signals)o.visible=!pole.broken&&green(axis)===!!i;walk();showTraffic(state==='play'?stepTime:0);for(let d of drivers){d.m.visible=hypot(x-d.m.position.x,z-d.m.position.z)<205;if(d.m.visible)animateTraffic(d.m,d.v,false,state==='play'?stepTime:0)}
  mixAudio(stepTime)
- if(state==='play'&&!flight)for(let w of car.userData.wheels){w.rotation.order='YXZ';w.rotation.x-=speed*Math.min(.05,stepTime)/Math.max(.21,w.position.y);w.rotation.y=w.position.z<0?-steer*.31:0}
+ if(state==='play'&&!flight&&!(idx===manta&&afloat))for(let w of car.userData.wheels){w.rotation.order='YXZ';w.rotation.x-=speed*Math.min(.05,stepTime)/Math.max(.21,w.position.y);w.rotation.y=w.position.z<0?-steer*.31:0}
+ if(idx===manta)marineGear(stepTime)
  if(idx===21)car.userData.tail.position.y=state==='menu'?0:clamp((abs(speed)-18)/60,0,1)*.14
  fillLight();lamps();nightFrame();waterFrame();lighting(car.position.x,car.position.z);wind.value=sea.uniforms.clock.value=now*.001;cam.updateProjectionMatrix();sky.position.copy(cam.position);draw();if(!ready){ready=true;$('splash').hidden=true}requestAnimationFrame(frame)
 }

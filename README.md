@@ -2,13 +2,15 @@
 
 [Play on GitHub Pages](https://someshfengde.github.io/bayshift-open-roads/)
 
-A single-player Three.js driving game with 23 unlocked vehicles, two city variants, and more than 100 km of roads. Explore the coast, take on a circuit race, pick up fares, or practice stunts and drifting. Use Settings to change the weather, graphics, and sound.
+A single-player Three.js driving game with 24 unlocked vehicles, two city variants, and more than 100 km of roads. Explore the coast, take on a circuit race, pick up fares, or practice stunts and drifting. Use Settings to change the weather, graphics, and sound.
 
 ## Concept cars
 
 The garage opens on the Apex R1. Its top speed is 520 km/h or 754 km/h with nitro. It has the strongest grip, acceleration and brakes in the garage. Use the handbrake for a deliberate slide.
 
 Select the next car, Stratos VT, and start Free Roam. Press F or tap Fly for vertical takeoff. Use the driving controls to steer and accelerate. Hold J to climb or Q to descend, or use the on-screen arrows. Brake to hover. When Land turns green over a clear road, press F or tap Land for automatic touchdown. Reset returns you to a road. The Stratos stays in driving mode during timed events.
+
+Choose **Manta RX** (vehicle 24) for amphibious driving. Start Free Roam in City and accelerate straight through the breakaway waterfront railing. The wheels retract, the floats extend and the water jets take over automatically. Use the usual throttle, steering, brake, reverse and nitro controls. Water speed reaches 194 km/h or 281 km/h with nitro. Drive onto shore to switch back to wheels.
 
 ## Street interactions
 
@@ -26,7 +28,7 @@ In Settings, switch **Free Roam ramps** on to see 29 orange ramps on each map, i
 
 Select **Settings → Time & weather → Night** or press **H** to cycle through the six presets. Headlights come on automatically. Knocking down a streetlight puts it out.
 
-A fast jump can carry the car across the channel. Shallows slow the car and you can steer back out. In deep water the car floats briefly before returning to a nearby road. Press **R** or tap Reset for immediate recovery.
+A fast jump can carry the car across the channel. Shallows slow the car and you can steer back out. In deep water every car except the Manta RX floats briefly before returning to a nearby road. Press **R** or tap Reset for immediate recovery.
 
 ## Phone and tablet
 
