@@ -255,9 +255,9 @@ function releaseHorn(){
  pair[0].onended=()=>{g.disconnect();tone.disconnect()}
  hornSound=null
 }
-function sounding(){return state==='play'&&(time<hornUntil||keys.KeyJ||held.horn)}
+function sounding(){return state==='play'&&(time<hornUntil||keys.KeyE||held.horn)}
 function giveRoom(t){
- if(y>2||t.moveUntil>time+.8||abs(t.x-x)>62||abs(t.z-z)>62)return
+ if(y>2||time<t.impactUntil||t.moveUntil>time+.8||abs(t.x-x)>62||abs(t.z-z)>62)return
  let a=t.x-x,b=t.z-z,lead=a*sin(heading)-b*cos(heading),side=a*cos(heading)+b*sin(heading)
  if(lead<2||lead>62||abs(side)>4.4||abs(cos(t.rot-heading))<.8)return
  let dir=cos(t.rot-heading)>0?1:-1
@@ -3185,7 +3185,7 @@ $('fly').onclick=toggleFlight
 function flyStep(dt,brake){
  let ground=elevation(x,z),height=ground+y
  if(flight==='cruise'){
- let climb=Number(!!(keys.KeyE||held.up))-Number(!!(keys.KeyQ||held.down))
+ let climb=Number(!!(keys.KeyJ||held.up))-Number(!!(keys.KeyQ||held.down))
  cruise=clamp(cruise+climb*dt*60,26,320)
  if(brake||keys.Space)speed=max(0,speed-65*dt)
  speed=max(0,speed)
@@ -3255,7 +3255,7 @@ onkeydown=e=>{
  if(k==='KeyH'&&ready){setOption('weather',(options.weather+1)%weatherNames.length);if(state==='play')say(weatherNames[options.weather]);return}
  if(['Space','Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(k))e.preventDefault()
  keys[k]=true
- if(k==='KeyJ')honk();if(k==='KeyM')toggle();if(ready&&(k==='KeyT'||k==='KeyY'))adjustTraffic(k==='KeyY')
+ if(k==='KeyE')honk();if(k==='KeyM')toggle();if(ready&&(k==='KeyT'||k==='KeyY'))adjustTraffic(k==='KeyY')
  if(k==='Tab'||k==='KeyG'||state==='atlas'&&k==='Escape'){e.preventDefault();openAtlas();return}
  if(state==='atlas'&&mode===0&&/^Digit[1-9]$/.test(k)){$('travel').children[Number(k.slice(-1))-1].click();return}
  if(k==='KeyP'||k==='Escape'&&state==='photo'){photo();return}
@@ -3382,7 +3382,15 @@ function deflect(nx,nz,t=null){
  speed=sign*max(0,v-closing*.48*approach)
  resetSlide();return
  }
- t.v*=.63;t.yield=clamp((t.yield||0)+1.3,-1.8,1.8)
+ // Push away from the point of contact. A side hit overrides horn yielding.
+ let lateral=-nx*cos(t.rot)-nz*sin(t.rot)
+ if(time>=(t.impactUntil||0)){
+ t.v*=.63
+ t.impactUntil=time+.28
+ t.moveUntil=0;t.margin=0
+ let shove=abs(lateral)>.15?lateral:1
+ t.yield=clamp((t.offset||0)+shove*clamp(closing*approach*.058,.45,1.65),-1.8,1.8)
+ }
  }
  if(abs(along)<=.36&&!t){
  let pinned=time-lastBlock<1.25&&blockedSign===sign&&v<18
@@ -3594,7 +3602,7 @@ function populate(){
  for(let route of routes){
  let {size,path}=route,cars=[],n=max(1,Math.round(route.load*[0,.44,1,1.75][densityIndex])),spacing=size/n
  for(let i=0;i<n;i++){
- let t={id:traffic.length,route,size,j:0,style:.89+random()*.22,offset:0,wait:0,visible:false}
+ let t={id:traffic.length,route,size,j:0,style:.89+random()*.22,offset:0,margin:0,moveUntil:0,yield:0,wait:0,visible:false}
  for(let k=0;k<7;k++){
  t.dist=(i+.12+random()*.76)*spacing;locate(t)
  if(hypot(t.x-x,t.z-z)<38||hypot(t.x,t.z)<17||junctions.some(([a,b])=>abs(a-t.x)<16&&abs(b-t.z)<16)||!valid(t.x,t.z))continue
@@ -3713,7 +3721,7 @@ function advanceTraffic(dt){
  if(t.local)continue
  let elapsed=trafficClock-(t.stamp||0);t.stamp=trafficClock
  let {size,next,route}=t
- t.moveUntil=0;t.offset=t.yield=0
+ t.moveUntil=0;t.margin=t.offset=t.yield=0
  let diff=route.path[t.j].limit*t.style*rate-t.v
  t.v+=clamp(diff,-elapsed*9,elapsed*4.6)
  let free=next===t?size:(next.dist-t.dist+size)%size
@@ -3747,9 +3755,17 @@ function advanceTraffic(dt){
  t.dist=(t.dist+delta)%size
 
  t.yield=(t.yield||0)*Math.exp(-elapsed*1.25)
- if(t.offset>.5&&time>=t.moveUntil&&y<2&&abs(t.x-x)<10&&abs(t.z-z)<10)t.moveUntil=time+.5
- let goal=time<t.moveUntil?t.margin:t.yield
- if(goal&&close&&!onTarmac(t.x+cos(t.rot)*(goal-t.offset),t.z+sin(t.rot)*(goal-t.offset)))goal=0
+ // Hold an existing pull-over only. An impact can also displace the car,
+ // but has no horn target and must never create an undefined lane position.
+ if(t.margin>0&&time>=t.moveUntil){
+ if(t.offset>.5&&y<2&&abs(t.x-x)<10&&abs(t.z-z)<10)t.moveUntil=time+.5
+ else t.margin=0
+ }
+ let goal=time<t.moveUntil&&t.margin>0?t.margin:t.yield
+ if(goal&&close){
+ let a=t.x+cos(t.rot)*(goal-t.offset),b=t.z+sin(t.rot)*(goal-t.offset)
+ if(!onTarmac(a,b)||!valid(a,b))goal=0
+ }
  t.offset+=clamp(goal-t.offset,-elapsed*3.6,elapsed*3.6)
  locate(t)
  }

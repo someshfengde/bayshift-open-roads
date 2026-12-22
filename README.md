@@ -8,11 +8,11 @@ A single-player Three.js driving game with 23 unlocked vehicles, two city varian
 
 The garage opens on the Apex R1. Its top speed is 520 km/h or 754 km/h with nitro. It has the strongest grip, acceleration and brakes in the garage. Use the handbrake for a deliberate slide.
 
-Select the next car, Stratos VT, and start Free Roam. Press F or tap Fly for vertical takeoff. Use the driving controls to steer and accelerate. Hold E to climb or Q to descend, or use the on-screen arrows. Brake to hover. When Land turns green over a clear road, press F or tap Land for automatic touchdown. Reset returns you to a road. The Stratos stays in driving mode during timed events.
+Select the next car, Stratos VT, and start Free Roam. Press F or tap Fly for vertical takeoff. Use the driving controls to steer and accelerate. Hold J to climb or Q to descend, or use the on-screen arrows. Brake to hover. When Land turns green over a clear road, press F or tap Land for automatic touchdown. Reset returns you to a road. The Stratos stays in driving mode during timed events.
 
 ## Street interactions
 
-Hold J or the horn button to sound the horn. Drivers check for space before moving aside. They also watch for vehicles crossing their path and slow down when closing in on a slower car. Pedestrians may step away from an approaching vehicle.
+Hold E or the horn button to sound the horn. Drivers check for space before moving aside. They also watch for vehicles crossing their path and slow down when closing in on a slower car. Pedestrians may step away from an approaching vehicle.
 
 Light impacts knock pedestrians down temporarily. Severe impacts can be fatal, without gore. Trees, streetlights and traffic signals fall on impact. The car loses a little speed and takes no damage. Restarting a drive restores the streets.
 
@@ -41,7 +41,7 @@ Tap the minimap to open the world map. Free roam offers nine fast-travel stops. 
 | Drive, steer, brake and reverse | WASD or arrow keys |
 | Nitro | Shift with throttle |
 | Handbrake | Space |
-| Sound horn | J |
+| Sound horn | E |
 | Settings, cycle weather, mute | O, H, M |
 | Traffic density and pace | T, Y |
 | Map and fast travel | G then 1–9 in free roam |
