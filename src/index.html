@@ -213,6 +213,8 @@ body.tuning #menu,body.tuning #end,body.tuning #sound,body.tuning #options,body.
 .touch #speed{text-shadow:0 1px 5px #000,0 0 8px #0009}
 .touch #settings h3{line-height:1.4}
 .touch #settings #apply{box-shadow:0 4px 12px #0a182980}
+#map{pointer-events:auto;cursor:pointer}#personal{font-size:15px;letter-spacing:.04em}
+#splash small{max-width:min(86vw,480px);line-height:1.6}#splash button{background:#ff6024}
 </style><div id=splash><h1>BAY<em>SHIFT</em></h1><small>Lighting the waterfront…</small></div><canvas id=view></canvas>
 <section id=menu><div><small class=mint>/// &nbsp; GRAND TOUR</small><h1>BAY<em>SHIFT</em></h1></div>
 <div><small id=num></small><h2 id=name></h2><div id=spec></div></div>
@@ -261,5 +263,29 @@ body.tuning #menu,body.tuning #end,body.tuning #sound,body.tuning #options,body.
 <button data-pad=gas aria-label="Accelerate"><svg viewBox="0 0 24 24"><path d="m5 16 7-7 7 7"/></svg>GAS</button>
 </div>
 <div id=driftRead></div><div id=task></div><div id=help>E &nbsp; Horn　 O &nbsp; Settings　 H &nbsp; Weather　 T &nbsp; Traffic　 Y &nbsp; Pace　 G &nbsp; Map　 P &nbsp; Photo　 C &nbsp; Camera　 R &nbsp; Reset　 M &nbsp; Sound　 Esc &nbsp; Pause</div><div id=arrow>⬆</div><div id=message></div><canvas id=map width=360 height=360></canvas><div id=speed><strong id=vel>0</strong> KM/H<br><small class=mint id=boost>SHIFT • ∞ NITRO</small></div></section>
-<section id=end hidden><small class=mint id=result></small><h2 id=title></h2><div class="row trafficControls"><button class=density>Traffic</button><button class=pace>Pace</button></div><button id=pauseOptions>Settings</button><button id=resume>Resume</button><button id=retry>Restart</button><button id=back>Return to garage</button></section><button id=sound>Sound on</button>
-<div hidden id=photoBtns><button aria-label="Zoom out" id=zoomMinus>−</button><button aria-label="Zoom in" id=zoomPlus>+</button><button id=leavePhoto>Resume</button></div><div hidden id=photo>Drag to orbit　 Scroll to zoom　 P to resume</div><div id=region hidden><canvas id=atlas width=1800 height=1800></canvas><div><small class=mint>BayShift　/　Grand Tour</small><h2>World map</h2><div id=travel></div><button id=atlasBack>G　 Resume</button><div id=credits><a href="https://sketchfab.com/3d-models/lamborghini-aventador-888e37a3641d4f7b94bc1a39396e2441" target="_blank">Lamborghini Aventador</a> by Arion Digital · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Adapted paint, proportions and wheels. Ferrari 458 Italia by <a href="https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6" target="_blank">vicent091036</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank">CC BY 4.0</a>. Adapted geometry, materials and wheel rig. Apex R1 and Stratos VT are original BayShift models. Other vehicles from <a href="https://mint.gg/free-3d-car-models" target="_blank">Mint</a>. Textures from <a href="https://polyhaven.com" target="_blank">Poly Haven</a>.</div></div></div><script>
+<section id=end hidden><small class=mint id=result></small><h2 id=title></h2><div class=mint id=personal hidden></div><div class="row trafficControls"><button class=density>Traffic</button><button class=pace>Pace</button></div><button id=pauseOptions>Settings</button><button id=resume>Resume</button><button id=retry>Restart</button><button id=back>Return to garage</button></section><button id=sound>Sound on</button>
+<div hidden id=photoBtns><button aria-label="Zoom out" id=zoomMinus>−</button><button aria-label="Zoom in" id=zoomPlus>+</button><button id=leavePhoto>Resume</button></div><div hidden id=photo>Drag to orbit　 Scroll to zoom　 P to resume</div><div id=region hidden><canvas id=atlas width=1800 height=1800></canvas><div><small class=mint>BayShift　/　Grand Tour</small><h2>World map</h2><div id=travel></div><button id=atlasBack>G　 Resume</button><div id=credits><a href="https://sketchfab.com/3d-models/lamborghini-aventador-888e37a3641d4f7b94bc1a39396e2441" target="_blank">Lamborghini Aventador</a> by Arion Digital · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Adapted paint, proportions and wheels. Ferrari 458 Italia by <a href="https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6" target="_blank">vicent091036</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank">CC BY 4.0</a>. Adapted geometry, materials and wheel rig. Apex R1, Stratos VT and Manta RX are original BayShift models. Other vehicles from <a href="https://mint.gg/free-3d-car-models" target="_blank">Mint</a>. Textures from <a href="https://polyhaven.com" target="_blank">Poly Haven</a>.</div></div></div><noscript>Enable JavaScript to drive BayShift.</noscript>
+<script type="text/javascript">
+(function(){
+ const panel=document.getElementById('splash'),canvas=document.getElementById('view')
+ let failed=false
+ function fail(message){
+ if(failed)return
+ failed=true
+ panel.hidden=false
+ panel.querySelector('small').textContent=message
+ const button=document.createElement('button')
+ button.textContent='Reload game'
+ button.onclick=()=>location.reload()
+ panel.append(button)
+ }
+ canvas.addEventListener('webglcontextcreationerror',()=>fail('BayShift needs WebGL 2. Enable hardware acceleration or try another browser.'))
+ canvas.addEventListener('webglcontextlost',()=>fail('The graphics connection was lost. Reload to restart the game.'))
+ function loadingError(){
+ if(!panel.hidden)fail('The game could not finish loading. Check the game files or connection and reload.')
+ }
+ window.addEventListener('error',loadingError)
+ window.addEventListener('unhandledrejection',loadingError)
+})()
+</script>
+<script>

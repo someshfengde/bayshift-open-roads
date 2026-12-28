@@ -12,6 +12,14 @@ Select the next car, Stratos VT, and start Free Roam. Press F or tap Fly for ver
 
 Choose **Manta RX** (vehicle 24) for amphibious driving. Start Free Roam in City and accelerate straight through the breakaway waterfront railing. The wheels retract, the floats extend and the water jets take over automatically. Use the usual throttle, steering, brake, reverse and nitro controls. Water speed reaches 194 km/h or 281 km/h with nitro. Drive onto shore to switch back to wheels.
 
+## Events and personal bests
+
+- **Race** follows 69 gates. The HUD shows your place, time and next gate. The yellow line on the map shows the remaining course.
+- **Cab run** gives you three minutes to complete three fares. Follow the yellow route and slow below 35 km/h inside each ring. Missing a turn updates the route.
+- **Stunts** records your longest jump in 90 seconds. **Drift** gives you two minutes to build a score.
+
+The results screen shows your best time, jump or drift score on that map. Records stay in this browser when local storage is available. Each hosted address and offline copy may have its own storage.
+
 ## Street interactions
 
 Hold E or the horn button to sound the horn. Drivers check for space before moving aside. They also watch for vehicles crossing their path and slow down when closing in on a slower car. Pedestrians may step away from an approaching vehicle.
@@ -34,7 +42,7 @@ A fast jump can carry the car across the channel. Shallows slow the car and you 
 
 Landscape gives you the widest view of the road. Hold an arrow to steer with your left thumb. Use your right thumb to drive. Slide from Gas to Nitro for a boost, or to Drift to engage the handbrake with throttle. Hold Brake to stop and reverse.
 
-Tap the minimap to open the world map. Free roam offers nine fast-travel stops. The top buttons sound the horn, reset the car, switch cameras, open photo mode, and pause. Pause to adjust traffic and settings.
+Click or tap the minimap to open the world map. Free roam offers nine fast-travel stops. The top buttons sound the horn, reset the car, switch cameras, open photo mode, and pause. Pause to adjust traffic and settings.
 
 ## Keyboard
 
@@ -71,9 +79,13 @@ npm run build
 
 This updates `docs/index.html` for Pages and writes a single offline `BayShift.html` in the repository root. Open the latter directly in a desktop browser without a server.
 
+## Checks
+
+With Node.js 20 or newer and Chrome installed, run `npm ci` and `npm test`. The first suite isolates the collision solver. The browser suite builds a temporary offline game with test controls, checks all vehicle starts and resets, samples both circuits, runs the rival drivers, and checks water, flight and event transitions. The event tests move the player to gates to check scoring separately from steering.
+
 ## Credits
 
 - [Three.js](https://threejs.org/) is distributed under the MIT license. See [the bundled notice](src/credits.html).
 - [Lamborghini Aventador by Arion Digital](https://sketchfab.com/3d-models/lamborghini-aventador-888e37a3641d4f7b94bc1a39396e2441) and [Ferrari 458 Italia by vicent091036](https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6) are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Their geometry, paint, materials and wheels have been adapted for gameplay.
-- Apex R1 and Stratos VT are original procedural models built for BayShift.
+- Apex R1, Stratos VT and Manta RX are original procedural models built for BayShift.
 - Other vehicle models come from [Mint](https://mint.gg/free-3d-car-models). Environment textures and lighting assets come from [Poly Haven](https://polyhaven.com/license).

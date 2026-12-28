@@ -2,7 +2,9 @@ import * as T from 'three'
 const $=id=>document.getElementById(id),pi=Math.PI,{sin,cos,abs,min,max,hypot}=Math,V=T.Vector3
 const mobile=navigator.maxTouchPoints>0||matchMedia('(pointer:coarse)').matches
 const renderer=new T.WebGLRenderer({canvas:$('view'),antialias:!mobile}),scene=new T.Scene(),cam=new T.PerspectiveCamera(60,1,.11,2780)
+let redraw=true
 function resize(){
+ redraw=true
  res=renderScale()
  renderer.setDrawingBufferSize(innerWidth,innerHeight,res)
  renderer.domElement.style.width=innerWidth+'px'
@@ -29,6 +31,8 @@ const defaults={ramps:0,weather:0,quality:0,scalePct:100,shadowSize:mobile?2048:
 let options={...defaults},lastState='menu'
 try{
  let saved=JSON.parse(localStorage.getItem('bayshift.settings.4'))
+ if(![1024,2048,3072,4096].includes(saved?.shadowSize)&&saved?.shadowSize!==undefined)delete saved.shadowSize
+ if(saved?.scalePct<60||saved?.scalePct%5)delete saved.scalePct
  for(let k in defaults)if(Number.isInteger(saved?.[k])&&saved[k]>=0&&saved[k]<=({ramps:1,quality:3,weather:5,shadowSize:4096,reflectionSize:2,scalePct:125}[k]??100))options[k]=saved[k]
 }catch{}
 const night={value:0},pools={value:Array.from({length:12},()=>new V())},carBeam={value:new V()},beamDir={value:new V()}
@@ -40,6 +44,7 @@ function renderScale(){
  const budget=options.quality===0?Math.sqrt((mobile?1100000:1580000)/(innerWidth*innerHeight)):Infinity
  return min(budget,devicePixelRatio,mobile?(options.quality===3?1.65:1.4):1.6,(mobile?1680:2150)/max(innerWidth,mobile?innerHeight:0))*options.scalePct*.01}
 function videoSettings(){
+ redraw=true
  const samples=options.quality>=2?2:0
  if(mainBuffer.samples!==samples){mainBuffer.dispose();mainBuffer.samples=samples}
  const mapSize=min(renderer.capabilities.maxTextureSize,options.shadowSize)
@@ -51,6 +56,7 @@ function videoSettings(){
  slow=fast=0
 }
 function setSky(){
+ redraw=true;mirrorAge=1
  let w=options.weather
  if(weatherNames.includes(notice))until=-1
  night.value=Number(w===5)
@@ -88,14 +94,14 @@ function setOption(k,v){
  refreshPanel()
 }
 function openOptions(){
- if(!ready||!['menu','play','pause'].includes(state))return
+ if(!ready||$('settings').open||!['menu','play','pause'].includes(state))return
  lastState=state
  if(state==='play')screen('pause')
  keys={};refreshPanel();document.body.classList.add('tuning');$('settings').showModal();$('settingsBody').scrollTop=0
 }
 function closeOptions(){
  $('settings').close();document.body.classList.remove('tuning')
- if(lastState==='play')screen('play')
+ if(lastState==='play'&&!document.hidden)screen('play')
  document.activeElement?.blur()
 }
 function initOptions(){
@@ -530,6 +536,8 @@ const post=new T.ShaderMaterial({
 const quad=new T.Mesh(new T.PlaneGeometry(2,2),post);quad.frustumCulled=false;quadScene.add(quad)
 const clip=[new T.Plane(new V(0,1,0),-.035)]
 let localObjects=[],mirrorSkip=[]
+let mirrorAge=1,mirrorWidth=0,mirrorHeight=0
+const mirrorEye=new V(),mirrorPose=new T.Quaternion()
 function draw(){
  let far=distanceOut(cam.position.x,cam.position.z)
  for(let [o,a,b,r] of localObjects)o.visible=abs(cam.position.x-a)<r&&abs(cam.position.z-b)<r
@@ -544,7 +552,11 @@ function draw(){
  mainBuffer.setSize(w,h);const ms=[.26,.55,.82][options.reflectionSize];mirrored.setSize(Math.ceil(w*ms),Math.ceil(h*ms))
  mirrorCam.copy(cam);cam.getWorldDirection(camDir);camDir.y*=-1;mirrorCam.position.y*=-1;mirrorCam.lookAt(camDir.add(mirrorCam.position))
  renderer.shadowMap.autoUpdate=false
- if(far<700||abs(cam.position.z+100)<265){renderer.clippingPlanes=clip;ground.forEach(o=>o.visible=false)
+ // Reduce reflection passes under load. Refresh immediately on camera cuts.
+ let reuse=options.quality===1||options.quality===0&&res<renderScale()*.84
+ let skip=reuse&&state==='play'&&mirrorAge===0&&mirrorEye.distanceToSquared(cam.position)<5&&abs(mirrorPose.dot(cam.quaternion))>.9997&&mirrorWidth===w&&mirrorHeight===h
+ if((far<700||abs(cam.position.z+100)<265)&&!skip){
+ mirrorEye.copy(cam.position);mirrorPose.copy(cam.quaternion);mirrorAge=0;mirrorWidth=w;mirrorHeight=h;renderer.clippingPlanes=clip;ground.forEach(o=>o.visible=false)
  const omitted=mirrorSkip;omitted.length=0
  if(options.quality<2){
  for(let [o,u,v,r] of periphery)if(o.visible&&(o.userData.tier<3||o.userData.tier===4||o.userData.tier===5||o.userData.tier===3&&hypot(u-cam.position.x,v-cam.position.z)>r-370||o.material===landMat&&abs(u-cam.position.x)+abs(v-cam.position.z)>650)){
@@ -558,7 +570,7 @@ function draw(){
  }
  renderer.setRenderTarget(mirrored);renderer.render(scene,mirrorCam)
  for(let o of omitted)o.visible=true
- renderer.clippingPlanes=[];ground.forEach(o=>o.visible=true)}
+ renderer.clippingPlanes=[];ground.forEach(o=>o.visible=true)}else mirrorAge++
  renderer.shadowMap.autoUpdate=true
  renderer.setRenderTarget(mainBuffer);renderer.render(scene,cam)
  post.uniforms.shadowDepth.value=sun.shadow.map.depthTexture
@@ -2735,13 +2747,14 @@ function buildPoles(){
  steel.castShadow=steel.receiveShadow=true;world.add(steel,lights)
  }
 }
+const nearLights=[]
 function nightFrame(){
  glow.visible=!!night.value
  if(!night.value)return
  carBeam.value.set(0,.87,-fleet[idx][5]*.46).applyQuaternion(car.quaternion).add(car.position)
  beamDir.value.set(0,-.052,-1).applyQuaternion(car.quaternion).normalize()
- let near=[]
- for(let p of lampPosts)if(p.light&&!p.broken){
+ let near=nearLights;near.length=0
+ for(let p of lampPosts)if(p.light&&!p.broken&&abs(p.a-cam.position.x)<303&&abs(p.b-cam.position.z)<303){
  p.dist=p.light.distanceToSquared(cam.position)
  if(p.dist<300*300)near.push(p)
  }
@@ -2847,7 +2860,7 @@ function choose(i,color){
 fleet.forEach(([name,type,v,c],i)=>{let b=document.createElement('button');b.innerHTML=name+'<small>'+type+' · '+v+' km/h</small>';b.style.setProperty('--paint','#'+c.toString(16).padStart(6,'0'));$('cars').append(b)})
 $('garage').onclick=()=>$('list').hidden=false;$('close').onclick=()=>$('list').hidden=true
 $('prev').onclick=()=>choose(idx-1);$('next').onclick=()=>choose(idx+1)
-function mapSelect(n){city=n;select('city',city,mapSelect);build();reflect();setSky()}
+function mapSelect(n){if(ready&&city===n)return;streetsGraph=null;mirrorAge=1;city=n;select('city',city,mapSelect);build();reflect();setSky()}
 function driveHint(){
  $('hint').textContent=idx===manta?'Start in City and drive straight into the bay. Water jets engage automatically.':mobile?'Tap the map to travel. Hold Brake to reverse.':'Press G for the map and nine fast-travel stops.'
 }
@@ -2855,8 +2868,8 @@ function setMode(n){mode=n;syncRamps();trafficUI();select('modes',mode,setMode);
 let mixBus=null
 function audio(){
  if(!sound)return
- if(ctx){ctx.resume();return}
- ctx=new AudioContext()
+ if(ctx){ctx.resume().catch(()=>{});return}
+ try{ctx=new AudioContext()}catch{sound=false;$('sound').innerText='Sound unavailable';return}
  const level=(dest,value=0)=>{
  let g=ctx.createGain();g.gain.value=value;g.connect(dest);return g
  }
@@ -2950,12 +2963,20 @@ function mixAudio(dt){
 function toggle(){sound=!sound;$('settingsMute').textContent=sound?'M to mute':'Muted · M to unmute';$('sound').innerText=sound?'Sound on':'Sound off';if(sound)audio()}
 $('sound').onclick=toggle
 function screen(s){
+ redraw=true
+ if(s==='play')last=performance.now()
  hornUntil=-1;releaseHorn()
+ $('personal').hidden=true
  releasePads();$('photoBtns').hidden=s!=='photo'
  $('options').hidden=s!=='menu';$('pauseOptions').hidden=s!=='pause';$('photo').hidden=true;dragging=null;$('region').hidden=s!=='atlas';state=s;keys={};$('hud').hidden=s!=='play';$('menu').hidden=$('sound').hidden=s!=='menu';$('end').hidden=s!=='pause'&&s!=='done';$('resume').hidden=s!=='pause'
+ if(s!=='play'){boost=false;mixAudio(0)}
  trafficUI();if(s==='pause'){$('title').textContent='Paused';$('result').textContent=fleet[idx][0]}
 }
-function stop(t,r){screen('done');$('title').textContent=t;$('result').textContent=r}
+function stop(t,r,value){
+ screen('done');$('title').textContent=t;$('result').textContent=r
+ let label=bestResult(value)
+ $('personal').hidden=!label;$('personal').textContent=label
+}
 function clear(){chase=arm=null;lastBlock=-10;rebound=0;contactUntil=-1;lastImpact=-10;traffic.length=localCars.length=visibleCars.length=0;pool.forEach(t=>t.m.visible=false);drivers.forEach(d=>remove(d.m));drivers=[];gate.visible=false}
 let travel=0,spin=0,slip=0,loss=0,chain=0,driftSum=0,grace=0,prevSkid=null
 const wrap=a=>Math.atan2(sin(a),cos(a))
@@ -3200,12 +3221,12 @@ function readPads(){
 }
 function releasePads(){fingers.clear();readPads()}
 function enableTouch(){
+ $('map').onclick=openAtlas
+ $('map').setAttribute('aria-label','Open map')
+ $('map').setAttribute('role','button')
  if(!mobile)return
  document.documentElement.classList.add('touch')
  $('atlasBack').textContent='Resume'
- $('map').setAttribute('aria-label','Open map')
- $('map').setAttribute('role','button')
- $('map').onclick=openAtlas
  $('pauseDrive').onclick=()=>screen('pause')
  $('resetCar').onclick=()=>{if(time>=0)reset()}
  $('switchCam').onclick=()=>{view=(view+1)%3}
@@ -3238,10 +3259,15 @@ function enableTouch(){
  matchMedia('(orientation:portrait)').addEventListener('change',releasePads)
  for(let pad of buttons)pad.addEventListener('touchend',e=>{if(e.cancelable)e.preventDefault()},{passive:false})
  document.addEventListener('dblclick',e=>{if(e.target.closest('button,#map,#view'))e.preventDefault()})
- document.addEventListener('visibilitychange',()=>{
- if(document.hidden){releasePads();keys={};if(state==='play'){screen('pause');mixAudio(0)}}
- })
 }
+function pauseOnBlur(){
+ releasePads();keys={}
+ if($('settings').open&&lastState==='play')lastState='pause'
+ if(state==='play'){screen('pause');mixAudio(0)}
+}
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden)pauseOnBlur()
+ })
 
 // Vertical takeoff, altitude hold and precision landing. y remains terrain-relative.
 let flight='',cruise=0,wingSpan=0
@@ -3315,45 +3341,198 @@ function flyStep(dt,brake){
  car.rotation.set(vy*.003,-heading,-steer*.49*wingSpan,'YXZ')
 }
 
+// Use the graded road centrelines for both the gates and the competitors.
+// Keep the ends of each straight so a tight turn cannot cut a city block.
+function circuit(){
+ const side=city?1:-1,outer=city?14:2,core=roadNet.length-inner.length
+ const track=[]
+ function leg(points){
+ let last=track.at(-1)??[0,60]
+ for(let i=0;i<points.length;i++){
+ let p=points[i],gap=hypot(p[0]-last[0],p[1]-last[1])
+ if(gap<62&&i<points.length-1)continue
+ if(gap<33&&track.length)track.pop()
+ track.push(p);last=p
+ }
+ }
+ function slice(i,from,to){
+ let line=roadNet[i]
+ function index([u,v]){
+ let best=Infinity,at=0
+ for(let j=0;j<line.length;j++){
+ let d=(line[j][0]-u)**2+(line[j][1]-v)**2
+ if(d<best){best=d;at=j}
+ }
+ return at
+ }
+ let a=index(from),b=index(to)
+ leg(a<b?line.slice(a,b+1):line.slice(b,a+1).reverse())
+ }
+ slice(core+2,[0,60],[0,-400])
+ slice(core+5,[0,-400],[side*503,-400])
+ leg(roadNet[outer+1])
+ leg([-195,-130,-65,0].map(z=>[side*1720,z]))
+ leg(roadNet[outer+5].slice().reverse())
+ slice(core+6,[side*503,100],[0,100])
+ leg([[0,60]])
+ return track
+}
+function rivalPoint(i,lane){
+ const [a,b]=course[i],p=course[i-1]||[0,60],q=course[i+1]||[0,40]
+ let dx=q[0]-p[0],dz=q[1]-p[1],k=lane/max(1,hypot(dx,dz))
+ // Hold the lane until the rear wheels have cleared the bridge rail.
+ if(abs(abs(a)-1720)<1&&b===0)return [a-lane,b+7]
+ return [a-dz*k,b+dx*k]
+}
+function racePlace(){
+ if(mode!==1)return 1
+ let place=1
+ for(let d of drivers){
+ let p=d.m.position
+ if(d.n>cp||d.n===cp&&target&&hypot(p.x-target[0],p.z-target[1])<hypot(x-target[0],z-target[1]))place++
+ }
+ return place
+}
+
+// A small downtown road graph. Solve once per fare, then follow the
+// decreasing distances from the nearest road after a turn or a missed exit.
+let streetsGraph=null,cabPath=[],cabTarget=null,cabNext=0
+function cabGraph(){
+ const nodes=[],grid=new Map()
+ function link(a,b,d){a.links.push([b,d]);b.links.push([a,d])}
+ for(let line of roadNet.slice(-inner.length)){
+ let prev=null
+ for(let i=0;i<line.length;i+=3){
+ let [a,b]=line[i],p={a,b,line,links:[]}
+ if(!valid(a,b)){prev=null;continue}
+ if(prev)link(prev,p,hypot(prev.a-a,prev.b-b))
+ for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++){
+ for(let q of grid.get(key(a+u*32,b+v*32))||[]){
+ if(q.line===line)continue
+ let d=hypot(q.a-a,q.b-b)
+ if(d<10&&valid((q.a+a)/2,(q.b+b)/2))link(q,p,max(.01,d))
+ }
+ }
+ let k=key(a,b)
+ if(!grid.has(k))grid.set(k,[])
+ grid.get(k).push(p);nodes.push(p);prev=p
+ }
+ }
+ return nodes
+}
+function nearestStreet(a,b){
+ let nearest,best=Infinity
+ for(let p of streetsGraph){
+ let d=(p.a-a)**2+(p.b-b)**2
+ if(d<best){nearest=p;best=d}
+ }
+ return nearest
+}
+function cabDirections(){
+ if(mode!==2||!target)return
+ if(cabTarget===target&&time<cabNext)return
+ streetsGraph??=cabGraph()
+ if(cabTarget!==target){
+ cabTarget=target
+ for(let p of streetsGraph){p.cost=Infinity;p.next=null}
+ let end=nearestStreet(...target),queue=[end]
+ end.cost=0
+ for(let i=0;i<queue.length;i++){
+ let p=queue[i]
+ for(let [other,d] of p.links)if(p.cost+d<other.cost){
+ other.cost=p.cost+d;other.next=p;queue.push(other)
+ }
+ }
+ }
+ cabNext=time+.24
+ cabPath.length=0
+ for(let p=nearestStreet(x,z);p&&Number.isFinite(p.cost);p=p.next)cabPath.push([p.a,p.b])
+ cabPath.push(target)
+}
+function recordKey(){return 'bayshift.best.1.'+city+'.'+mode}
+function bestResult(value){
+ if(!value||!mode)return ''
+ let key=recordKey(),old=0
+ try{old=Number(localStorage.getItem(key))}catch{}
+ let improved=!(old>0)||(mode<=2?value<old:value>old)
+ if(improved)try{localStorage.setItem(key,String(value))}catch{return ''}
+ let score=improved?value:old
+ return (improved?'New best':'Best')+'  '+(mode<=2?score.toFixed(2)+' s':Math.floor(score)+(mode===3?' m':' pts'))
+}
+
 function start(){
  stow()
  if(!ready)return
+ mapTick=-10;segment=0;prevTask="";if(mixBus){mixBus.gear=1;mixBus.shift=0}
  clear();restoreRails();audio();screen('play');speed=heading=steer=y=vy=cp=best=air=finish=0;x=mode===3||mode===2?4:3;z=mode===3?270:60;boost=false;time=mode===1?-3:0;notice='';until=0
  course=mode===2?[[0,0],[-400,0],[-400,-300],[0,-300],[0,200],[300,200]]:[]
- if(mode===1){
- const side=city?1:-1,offset=city?14:2
- const knots=n=>roadNet[offset+n].filter((p,j)=>j%23===0)
- course=[[0,-200],[0,-400],[400*side,-400],...knots(1).slice(1),[side*1720,-260],[side*1720,0],...knots(5).reverse().slice(1),[400*side,100],[0,100],[0,60]]
- }
+ if(mode===1)course=circuit()
+ cabPath=[];cabTarget=null;cabNext=0
  target=course[0];car.position.set(x,0,z);car.rotation.set(0,0,0)
  rubberMarks.fill(0);skidGeo.attributes.position.needsUpdate=true;driftSum=0;resetSlide()
  if(mode===0)spawnAt(launch===4?9:launch)
  if(mode===4)spawnAt(3)
- if(mode===1)for(let i=0;i<3;i++){let m=vehicle([1,3,5][i], [0x23cfaa,0x5394ff,0xffcc00][i],true);m.position.set([-7,-3,7][i],0,60);drivers.push({m,n:0,v:0,limit:31+i*5,lane:m.position.x})}
+ if(mode===1)for(let i=0;i<3;i++){let m=vehicle([1,3,5][i], [0x23cfaa,0x5394ff,0xffcc00][i],true);m.position.set([-7,-3,7][i],0,60);drivers.push({m,n:0,v:0,limit:31+i*5,lane:m.position.x*.78})}
  else if(mode===0||mode===2)populate()
 }
 $('go').onclick=$('retry').onclick=start;$('resume').onclick=()=>screen('play');$('back').onclick=()=>{clear();screen('menu');choose(idx,paint)}
+// Check space for the whole car, including long vehicles and both bumpers.
+function recoveryClear(a,b,angle){
+ const r=fleet[idx][4]*.5+.18,len=fleet[idx][5]*.5-r
+ const fx=sin(angle),fz=-cos(angle)
+ if(!onTarmac(a,b)||rampsActive()&&ramps.some(([u,v])=>abs(a-u)<11&&abs(b-v)<11))return false
+ for(let t of traffic)if(abs(t.x-a)<12&&abs(t.z-b)<12&&hypot(t.x-a,t.z-b)<len+6)return false
+ for(let d of drivers)if(hypot(d.m.position.x-a,d.m.position.z-b)<len+6)return false
+ let n=max(1,Math.ceil(len))
+ for(let i=-n;i<=n;i++){
+ let u=a+fx*i*len/n,v=b+fz*i*len/n
+ if(!valid(u,v)||depthAt(u,v)||!valid(u+fz*r,v-fx*r)||!valid(u-fz*r,v+fx*r))return false
+ for(let [p,q,dx,dz,radius,,piece] of fences.get(key(u,v))||[]){
+ if(piece?.broken)continue
+ let k=clamp(((u-p)*dx+(v-q)*dz)/(dx*dx+dz*dz||1),0,1)
+ if((u-p-dx*k)**2+(v-q-dz*k)**2<(radius+r)**2)return false
+ }
+ }
+ return true
+}
 function reset(){
  stow()
- chase=arm=null;lastBlock=-10;rebound=0;contactUntil=-1;{
- let near=Infinity,ang=0,bx=x,bz=z
- for(let line of roadNet)for(let j=1;j<line.length;j++){
- let [u,v]=line[j],d=(u-x)**2+(v-z)**2
- if(d<near&&valid(u,v)&&!depthAt(u,v)&&!traffic.some(t=>hypot(t.x-u,t.z-v)<6)){near=d;bx=u;bz=v;ang=Math.atan2(u-line[j-1][0],line[j-1][1]-v)}
+ // Test nearby samples first. Avoid a full traffic scan for every road vertex.
+ let spots=[]
+ for(let radius of [45,210,900,6400]){
+ for(let line of roadNet)for(let i=1;i<line.length;i++){
+ let [a,b]=line[i]
+ if(abs(a-x)>radius||abs(b-z)>radius)continue
+ let d=(a-x)**2+(b-z)**2
+ if(d<=radius*radius)spots.push({line,i,a,b,d})
  }
- x=bx;z=bz;heading=ang+(cos(ang-heading)<0?pi:0);speed=y=vy=0;resetSlide();return
+ spots.sort((a,b)=>a.d-b.d)
+ let spot=spots.find(p=>{
+ let [u,v]=p.line[p.i-1]
+ p.angle=Math.atan2(p.a-u,v-p.b)
+ return recoveryClear(p.a,p.b,p.angle)
+ })
+ if(spot){
+ x=spot.a;z=spot.b;heading=wrap(spot.angle+(cos(spot.angle-heading)<0?pi:0))
+ break
  }
+ spots.length=0
+ }
+ speed=steer=rebound=0;boost=false;resetSlide()
+ chase=arm=null;lastBlock=lastImpact=-10;contactUntil=-1;mapTick=-10;cabNext=0
+ positionCar();refreshCars();scanWait=0
 }
 onkeydown=e=>{
- if(e.repeat)return
+ if(e.repeat||!ready)return
  let k=e.code
+ if((k==='Enter'||k==='Space')&&e.target instanceof HTMLButtonElement&&e.target.matches(':focus-visible')&&state!=='play')return
  if($('settings').open){if(k==='KeyM')toggle();if(k==='KeyH')setOption('weather',(options.weather+1)%weatherNames.length);if(k==='KeyO'){e.preventDefault();closeOptions()}return}
  if(k==='KeyO'&&$('list').hidden){openOptions();return}
  if(k==='KeyH'&&ready){setOption('weather',(options.weather+1)%weatherNames.length);if(state==='play')say(weatherNames[options.weather]);return}
  if(['Space','Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(k))e.preventDefault()
  keys[k]=true
  if(k==='KeyE')honk();if(k==='KeyM')toggle();if(ready&&(k==='KeyT'||k==='KeyY'))adjustTraffic(k==='KeyY')
- if(k==='Tab'||k==='KeyG'||state==='atlas'&&k==='Escape'){e.preventDefault();openAtlas();return}
+ if(k==='Tab'&&(state==='play'||state==='atlas')||k==='KeyG'||state==='atlas'&&k==='Escape'){e.preventDefault();openAtlas();return}
  if(state==='atlas'&&mode===0&&/^Digit[1-9]$/.test(k)){$('travel').children[Number(k.slice(-1))-1].click();return}
  if(k==='KeyP'||k==='Escape'&&state==='photo'){photo();return}
  if(!ready)return
@@ -3362,9 +3541,10 @@ onkeydown=e=>{
  else if($('list').hidden){if(k==='Enter')start();if(k==='ArrowLeft')choose(idx-1);if(k==='ArrowRight')choose(idx+1)}
  }else if(state==='play'){
  if(k==='Escape')screen('pause');if(k==='KeyF'){e.preventDefault();toggleFlight()};if(k==='KeyR'&&time>=0)reset();if(k==='KeyC')view=(view+1)%3
- }else if(state==='pause'&&k==='Escape')screen('play')
+ }else if(state==='pause'&&(k==='Escape'||k==='Enter'))screen('play')
+ else if(state==='done'&&k==='Enter')start()
 }
-onkeyup=e=>keys[e.code]=false;onblur=()=>{keys={};releasePads();if(state==='play'){screen('pause');mixAudio(0)}}
+onkeyup=e=>keys[e.code]=false;onblur=pauseOnBlur
 let lastBlock=-10,blockedSign=1,arm=null
 let cameraGrade=0,chase=null,densityIndex=2,paceIndex=1,rebound=0,contactUntil=-1
 const amounts=['Off','Light','Normal','Busy'],paces=['Slow','Normal','Fast']
@@ -3940,23 +4120,38 @@ function update(dt){
  for(let d of drivers){
  let p=d.m.position
  if(mode===1){
- if(d.n===course.length)continue
- let [a,b]=course[d.n],u=a+d.lane*.72-p.x,v=b+d.lane*.5-p.z
- p.y=elevation(p.x,p.z);d.v=min(d.limit,d.v+dt*14);d.m.rotation.y=Math.atan2(-u,-v);p.x+=d.v*dt*u/max(1,hypot(u,v));p.z+=d.v*dt*v/max(1,hypot(u,v));if(hypot(u,v)<3){d.n++;if(d.n===course.length)finish++}
+ if(d.n===course.length){
+ // Clear the finish line instead of leaving three stationary cars on the gate.
+ if(p.z>21){d.v=max(0,d.v-dt*7);p.z=max(21,p.z-d.v*dt);d.m.rotation.y*=Math.exp(-dt*9)}
+ else d.v=0
+ continue
+ }
+ let [a,b]=d.goal??=rivalPoint(d.n,d.lane),u=a-p.x,v=b-p.z
+ let remaining=hypot(u,v),next=course[d.n+1]
+ let bend=next?abs(wrap(Math.atan2(next[0]-a,b-next[1])-Math.atan2(u,-v))):0
+ let turnSpeed=d.limit/(1+min(1.7,bend)*1.24)
+ let limit=min(d.limit,Math.sqrt(turnSpeed**2+24*max(0,remaining-4)))
+ d.braking=d.v>limit+.5
+ d.v+=clamp(limit-d.v,-dt*16,dt*14)
+ d.m.rotation.y+=wrap(Math.atan2(-u,-v)-d.m.rotation.y)*(1-Math.exp(-dt*10))
+ let step=min(1,d.v*dt/max(.001,remaining))
+ p.x+=step*u;p.z+=step*v;p.y=elevation(p.x,p.z)
+ if(remaining<1.45){d.n++;d.goal=null;if(d.n===course.length)finish++}
  }
  if(y<1&&hypot(x-p.x,z-p.z)<2.45&&time>=(d.hitUntil??0)){
  let l=hypot(x-p.x,z-p.z)||1
  deflect((x-p.x)/l,(z-p.z)/l);d.hitUntil=time+.45
  }
  }
- if(target&&hypot(x-target[0],z-target[1])<13){
- if(mode===2&&abs(speed)>9.72)say('Slow down!')
+ if(mode===2&&time>=180){stop('Time up',Math.floor(cp/2)+' of 3 fares complete');return}
+ if(target&&hypot(x-target[0],z-target[1])<13&&!afloat&&y<9){
+ if(mode===2&&abs(speed)*3.6>=35)say('Slow below 35 km/h')
  else{cp++;target=course[cp];say(mode===1?'Checkpoint':cp%2?'Passenger aboard':'Fare complete')
- if(!target)stop(mode===1?['1st place','2nd place','3rd place','4th place'][finish]:'All fares complete',time.toFixed(2)+' seconds')}
+ if(!target)stop(mode===1?['1st place','2nd place','3rd place','4th place'][finish]:'All fares complete',time.toFixed(2)+' seconds',+time.toFixed(2))}
  }
- if(state!=='play')return; if(mode===2&&time>=180)stop('Time up',Math.floor(cp/2)+' of 3 fares complete')
- if(mode===4&&time>=120)stop((driftSum+Math.floor(chain))+' pts','Drift session')
- if(mode===3&&time>=90)stop(Math.round(best)+' m','Longest jump')
+ if(state!=='play')return
+ if(mode===4&&time>=120)stop((driftSum+Math.floor(chain))+' pts','Drift session',driftSum+Math.floor(chain))
+ if(mode===3&&time>=90)stop(Math.round(best)+' m','Longest jump',Math.round(best))
 }
 const stops=[['Waterfront',3,60,0],['Coast road',2050,-720,.29],['Summit',-1310,-1370,-1.81],['Drift park',947,778,0],['Vineyards',420,1420,.7],['Expressway',530,-300,pi/2],['Mill Hill',-638,-533,-1.05],['East Bank',645,211,1.83],['West Market',-900,324,-1.7]]
 const board=document.createElement('canvas');board.width=board.height=1800
@@ -3984,8 +4179,15 @@ function navigate(full=false){
  m.setTransform(1,0,0,1,0,0);m.fillStyle='#16475c';m.fillRect(0,0,size,size)
  m.drawImage(board,(u-span/2+2500)*.36,(v-span/2+2500)*.36,span*.36,span*.36,0,0,size,size)
  m.setTransform(size/span,0,0,size/span,size*.5-u*size/span,size*.5-v*size/span)
+ if(mode===2&&target){
+ cabDirections()
+ m.lineJoin='round';m.lineCap='round'
+ m.strokeStyle='#ffbc59';m.lineWidth=full?23:14;m.beginPath();m.moveTo(x,z)
+ for(let p of cabPath)m.lineTo(...p)
+ m.stroke()
+ }
  if(mode===1){
- m.strokeStyle='#ffbc59';m.lineWidth=full?23:13;m.beginPath();m.moveTo(0,60);course.forEach(p=>m.lineTo(...p));m.stroke()
+ m.strokeStyle='#ffbc59';m.lineWidth=full?23:13;m.beginPath();m.moveTo(x,z);for(let i=cp;i<course.length;i++)m.lineTo(...course[i]);m.stroke()
  m.fillStyle='#ff4858';drivers.forEach(d=>m.fillRect(d.m.position.x-15,d.m.position.z-15,30,30))
  }
  if(rampsActive()){
@@ -4007,7 +4209,7 @@ function navigate(full=false){
 let launch=4
 function spawnAt(i){
  stow()
- mapTick=-10
+ mapTick=-10;cabNext=0
  chase=arm=null;lastBlock=-10;rebound=0;contactUntil=-1;
  if(i===9){
  let l=roadNet[61],k=Math.floor(l.length*.646)
@@ -4046,16 +4248,17 @@ function hud(){
  $('altKeys').hidden=!flight
  hudText('heightRead',flight?Math.round(y)+' m':'')
  }
- if(time<mapTick||time-mapTick>=.04||speed===0&&mapTick===time){navigate();mapTick=time}
+ if(time<mapTick||time-mapTick>=.04||mode===2&&target!==cabTarget){navigate();mapTick=time}
  gate.visible=!!target;$('arrow').hidden=!target
  if(target){
  let [a,b]=target
+ let [gx,gz]=mode===2&&hypot(x-a,z-b)>32?cabPath.find(([u,v])=>hypot(u-x,v-z)>30)||target:target
  gate.position.set(a,elevation(a,b)+3,b);gate.rotation.y=Math.atan2(x-a,z-b)
- $('arrow').style.transform='rotate('+(Math.atan2(a-x,z-b)-heading)+'rad)'
+ $('arrow').style.transform='rotate('+(Math.atan2(gx-x,z-gz)-heading)+'rad)'
  }
  hudText('driftRead',chain>3?'DRIFT   '+Math.floor(chain)+'   /   '+Math.round(abs(slip)*180/pi)+'°':'')
  hudText('vel',Math.round(abs(speed)*3.6));hudText('boost',afloat&&idx===manta?(boost?'⚡ JET BOOST':speed<0?'JET REVERSE':'WATER JETS'):boost?'⚡ NITRO ACTIVE':speed<0?'REVERSE':mobile?'∞ NITRO':'SHIFT • ∞ NITRO')
- let taskHTML='<small class=mint>'+['Free roam','Circuit race','Cab run','Stunt session','Drift park'][mode]+'</small><br>'+[city?'Crown Quay':'Sunset Bay',(cp+1)+' / '+course.length+'　 '+max(0,time).toFixed(1)+' s',(cp%2?'Drop off':'Pick up')+'　'+Math.ceil(180-time)+' s','Best '+Math.round(best)+' m　 '+Math.ceil(90-time)+' s',driftSum+' pts　'+Math.ceil(120-time)+' s'][mode]+(target?'　'+Math.round(hypot(target[0]-x,target[1]-z))+' m':'')
+ let taskHTML='<small class=mint>'+['Free roam','Race · '+racePlace()+'/4 · '+max(0,time).toFixed(1)+' s','Cab run','Stunts · '+Math.ceil(90-time)+' s','Drift · '+Math.ceil(120-time)+' s'][mode]+'</small><br>'+[city?'Crown Quay':'Sunset Bay','Gate '+(cp+1)+' / '+course.length,(cp%2?'Drop off':'Pick up')+'　'+Math.ceil(180-time)+' s','Best '+Math.round(best)+' m　 '+Math.ceil(90-time)+' s',driftSum+' pts　'+Math.ceil(120-time)+' s'][mode]+(target?'　'+Math.round(hypot(target[0]-x,target[1]-z))+' m':'')
  if(taskHTML!==prevTask){$('task').innerHTML=taskHTML;prevTask=taskHTML}
  hudText('message',time<0?Math.ceil(-time):mode===1&&time<.8?'GO!':time<until?notice:'')
 }
@@ -4144,7 +4347,12 @@ function spray(){
 let slow=0,fast=0,res=min(1.6,devicePixelRatio,2150/innerWidth)
 let last=performance.now()
 function frame(now){
- let dt=min(.1,(now-last)/1000);last=now;let stepTime=dt
+ let dt=clamp((now-last)/1000,0,.1);last=now;let stepTime=dt
+ // Keep a still frame beneath menus. Settings and resize invalidate it.
+ if(!redraw&&(state==='pause'||state==='atlas'||state==='done')){
+ requestAnimationFrame(frame);return
+ }
+ redraw=false
  if((state==='done'||state==='pause'||state==='photo')&&renderer.getPixelRatio()!==res)renderer.setPixelRatio(res)
  if(state==='play'&&options.quality===0){
  slow=dt>.021?slow+min(3,dt/.017):max(0,slow-.35);fast=dt<.018?fast+1:0
@@ -4188,7 +4396,7 @@ function frame(now){
  }
  lens.emissiveIntensity=keys.KeyS||keys.Space||held.brake||held.drift?2.8:.38;if(state==='photo')pose();streaks.visible=state!=='menu'
  rainFrame(now*.001);spray();rubberFX();impacts();if(state==="play")debrisStep(stepTime)
- for(let {o,axis,i,pole} of signals)o.visible=!pole.broken&&green(axis)===!!i;walk();showTraffic(state==='play'?stepTime:0);for(let d of drivers){d.m.visible=hypot(x-d.m.position.x,z-d.m.position.z)<205;if(d.m.visible)animateTraffic(d.m,d.v,false,state==='play'?stepTime:0)}
+ for(let {o,axis,i,pole} of signals)o.visible=!pole.broken&&green(axis)===!!i;walk();showTraffic(state==='play'?stepTime:0);for(let d of drivers){d.m.visible=hypot(x-d.m.position.x,z-d.m.position.z)<205;if(d.m.visible)animateTraffic(d.m,d.v,d.braking,state==='play'?stepTime:0)}
  mixAudio(stepTime)
  if(state==='play'&&!flight&&!(idx===manta&&afloat))for(let w of car.userData.wheels){w.rotation.order='YXZ';w.rotation.x-=speed*Math.min(.05,stepTime)/Math.max(.21,w.position.y);w.rotation.y=w.position.z<0?-steer*.31:0}
  if(idx===manta)marineGear(stepTime)
